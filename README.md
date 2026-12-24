@@ -4,6 +4,8 @@ A coding agent with a web chat UI and a terminal CLI. The agent runs a ReAct loo
 
 Default model: `openai/gpt-4o-mini` (OpenRouter). Default step budget: 25 tool rounds per user turn.
 
+Diagrams of how it works: [docs/harness-flow.md](docs/harness-flow.md).
+
 ## Run
 
 From the repo root, with the project virtualenv active and `.env` present (`OPENROUTER_API_KEY`, `TAVILY_API_KEY`):
