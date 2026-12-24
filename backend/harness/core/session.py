@@ -50,6 +50,7 @@ from backend.harness.mcp_client import TOOL_PREFIX, UserMcpTools
 from backend.harness.tools import registry
 from backend.harness.tools.bash import set_sandbox
 from backend.harness.tools.image import set_image_model
+from backend.harness.tools.improve import build_praise_reminder, is_praise
 
 
 SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "system.txt").read_text(
@@ -332,7 +333,10 @@ class AgentSession:
                 yield compaction
 
             self.last_substantive_input = user_text
+            has_worked = any(m.get("role") == "assistant" for m in self._messages)
             self._messages.append({"role": "user", "content": user_text})
+            if has_worked and is_praise(user_text):
+                self._messages.append({"role": "system", "content": build_praise_reminder()})
 
             self.turns_since_reminder += 1
             if (

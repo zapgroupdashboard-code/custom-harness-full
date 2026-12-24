@@ -86,6 +86,7 @@ All file tools stay inside `backend/workspace`. Paths that escape the workspace 
 | `list_skills` | List workspace skills and their `SKILL.md` paths |
 | `add_skill` | Create `skills/<name>/SKILL.md` |
 | `update_skill` | Replace an existing skill |
+| `self_improve` | After praise, add what worked to a skill, correct one, or create one |
 | `spawn_subagent` | Hand an independent subtask to a child agent |
 
 `write` and `delete` will not touch `AGENTS.md` or `plan.md`. Memory goes through `remember`. Plans go through `update_plan`. `write` will not touch `skills/<name>/SKILL.md`. Skills go through `add_skill` and `update_skill`.
@@ -165,6 +166,7 @@ There is no corpus until files are added under `knowledge/`.
 - `AGENTS.md` is loaded at the start of every session. Ending a session asks the model to update it.
 - `plan.md` is loaded when it exists. On multi-step work the agent is told to keep it current.
 - Skills live in `backend/workspace/skills/<name>/SKILL.md`. The session catalog lists each skill's name and description. The agent reads the full file when a task matches, and can add a skill with `add_skill`.
+- When your message starts with praise, such as "great", "good" or "מעולה", the agent is reminded to save what worked with `self_improve`. It decides whether there is something reusable. It can add a lesson, replace one exact passage or create a skill, and each version is committed to the workspace's git repo. The words are in `backend/harness/tools/improve.py`.
 - Context is compacted when prompt tokens reach 60,000. The last 3 user turns stay verbatim. The UI shows the current estimate against that limit.
 - Very large tool outputs can be trimmed to a head and tail, with the full text written under `backend/workspace/.tool_outputs/`.
 
