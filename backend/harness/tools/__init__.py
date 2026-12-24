@@ -13,6 +13,8 @@ from backend.harness.tools import browser  # noqa: F401
 
 from backend.harness.tools import web_search    # noqa: F401 — imported for side effects
 
+from backend.harness.tools import image  # noqa: F401 — imported for side effects
+
 from backend.harness.tools import auto_suggest  # noqa: F401 — imported for side effects
 
 from backend.harness.tools import questions  # noqa: F401 — imported for side effects

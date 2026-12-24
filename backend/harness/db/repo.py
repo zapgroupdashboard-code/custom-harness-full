@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from backend.harness.config import MODEL, STEP_BUDGET
+from backend.harness.config import IMAGE_MODEL, MODEL, STEP_BUDGET
 from backend.harness.core.messages import serialize_message
 from backend.harness.db.engine import get_session
 from backend.harness.mcp_client import McpServer
@@ -343,15 +343,28 @@ def get_settings(user_id: int, db: Session | None = None) -> dict:
     try:
         row = session.get(UserSettings, user_id)
         if row is None:
-            return {"model": MODEL, "step_budget": STEP_BUDGET}
-        return {"model": row.model, "step_budget": row.step_budget}
+            return {"model": MODEL, "image_model": IMAGE_MODEL, "step_budget": STEP_BUDGET}
+        return _settings(row)
     finally:
         _close(session, owned)
 
 
+def _settings(row: UserSettings) -> dict:
+    return {
+        "model": row.model,
+        "image_model": row.image_model or IMAGE_MODEL,
+        "step_budget": row.step_budget,
+    }
+
+
 def put_settings(
-    user_id: int, model: str, step_budget: int, db: Session | None = None
+    user_id: int,
+    model: str,
+    step_budget: int,
+    image_model: str | None = None,
+    db: Session | None = None,
 ) -> dict:
+    """Save the settings. Without an image_model, the saved one stays."""
     session, owned = _session(db)
     try:
         row = session.get(UserSettings, user_id)
@@ -361,8 +374,10 @@ def put_settings(
         else:
             row.model = model
             row.step_budget = step_budget
+        if image_model is not None:
+            row.image_model = image_model
         session.commit()
-        return {"model": row.model, "step_budget": row.step_budget}
+        return _settings(row)
     finally:
         _close(session, owned)
 

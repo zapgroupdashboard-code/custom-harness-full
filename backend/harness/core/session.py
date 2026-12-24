@@ -18,6 +18,7 @@ from openrouter import OpenRouter
 from backend.harness.config import (
     COMPACTION_KEEP_RECENT,
     COMPACTION_THRESHOLD,
+    IMAGE_MODEL,
     MODEL,
     PLAN_REMINDER_INTERVAL,
     RALPH_MAX_CONTINUATIONS,
@@ -48,6 +49,7 @@ from backend.harness.sandbox import Sandbox
 from backend.harness.mcp_client import TOOL_PREFIX, UserMcpTools
 from backend.harness.tools import registry
 from backend.harness.tools.bash import set_sandbox
+from backend.harness.tools.image import set_image_model
 
 
 SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "system.txt").read_text(
@@ -159,6 +161,7 @@ class AgentSession:
         history: list[dict] | None = None,
         *,
         model: str | None = None,
+        image_model: str | None = None,
         step_budget: int | None = None,
         conversation_id: str | None = None,
         start_sandbox: bool = False,
@@ -167,6 +170,7 @@ class AgentSession:
         self.sandbox = sandbox
         self.client = client
         self.model = model or MODEL
+        self.image_model = image_model or IMAGE_MODEL
         self.step_budget = step_budget if step_budget is not None else STEP_BUDGET
         self.conversation_id = conversation_id
         self.mcp = mcp
@@ -367,6 +371,7 @@ class AgentSession:
         turn_id = turn_id or uuid.uuid4().hex
         step_count = 0
         self.ensure_sandbox()
+        set_image_model(self.image_model)
 
         while True:
             stopped = self._stop_if_cancelled(turn_id, step_count)

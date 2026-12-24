@@ -11,6 +11,9 @@ Each entry has:
     cost         "low", "medium" or "high", relative to the others here
 
 The default for new users is MODEL in config.py, which must be listed here.
+
+IMAGE_MODELS works the same way for the generate_image tool. Its default is
+IMAGE_MODEL, and the IDs come from https://openrouter.ai/api/v1/images/models.
 """
 
 from typing import Literal, TypedDict
@@ -94,6 +97,50 @@ MODELS: dict[str, ModelInfo] = {
         "name": "Qwen3.8 Flash",
         "provider": "Qwen",
         "description": "Inexpensive model for simple tasks.",
+        "cost": "low",
+    },
+}
+
+
+IMAGE_MODELS: dict[str, ModelInfo] = {
+    # -- Google --
+    "google/gemini-nano-banana-3": {
+        "name": "Nano Banana 3",
+        "provider": "Google",
+        "description": "Creates and edits images. A good default.",
+        "cost": "medium",
+    },
+    # -- OpenAI --
+    "openai/gpt-image-2.6-sunburst": {
+        "name": "GPT Image 2.6 Sunburst",
+        "provider": "OpenAI",
+        "description": "For detailed images and images with a lot of text.",
+        "cost": "high",
+    },
+    "openai/gpt-image-2.6-flare": {
+        "name": "GPT Image 2.6 Flare",
+        "provider": "OpenAI",
+        "description": "Faster, for quick tries.",
+        "cost": "high",
+    },
+    # -- Black Forest Labs --
+    "black-forest-labs/flux-3-1-image": {
+        "name": "FLUX 3.1 Image",
+        "provider": "Black Forest Labs",
+        "description": "Creates and edits images, with several references.",
+        "cost": "medium",
+    },
+    "black-forest-labs/flux-3-image-klein": {
+        "name": "FLUX 3 Image Klein",
+        "provider": "Black Forest Labs",
+        "description": "Open model, about 1 cent per image.",
+        "cost": "low",
+    },
+    # -- ByteDance --
+    "bytedance-seed/seedream-5-5": {
+        "name": "Seedream 5.5",
+        "provider": "ByteDance",
+        "description": "Creates and combines images, from about 2 cents each.",
         "cost": "low",
     },
 }

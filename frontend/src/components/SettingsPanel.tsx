@@ -14,8 +14,10 @@ export function SettingsPanel({
 }) {
   const queryClient = useQueryClient();
   const models = useModels();
+  const imageModels = useModels("image");
   const [settings, setSettings] = useState<Settings>({
     model: "",
+    image_model: "",
     step_budget: 25,
     context_limit: 60_000,
   });
@@ -32,6 +34,7 @@ export function SettingsPanel({
   if (!open) return null;
 
   const selected = models.find((model) => model.id === settings.model);
+  const selectedImage = imageModels.find((model) => model.id === settings.image_model);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -52,7 +55,7 @@ export function SettingsPanel({
     <SidePanel open title="Settings" onClose={onClose}>
       <form onSubmit={onSubmit}>
         <label className="mt-4 block text-sm text-muted">
-          Model
+          Chat model
           <ModelSelect
             className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-paper outline-none focus:border-copper"
             value={settings.model}
@@ -64,6 +67,19 @@ export function SettingsPanel({
             {selected.description} Cost: {selected.cost}.
           </p>
         )}
+        <label className="mt-4 block text-sm text-muted">
+          Image model
+          <ModelSelect
+            kind="image"
+            className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-paper outline-none focus:border-copper"
+            value={settings.image_model}
+            onChange={(image_model) => setSettings({ ...settings, image_model })}
+          />
+        </label>
+        <p className="mt-2 text-sm text-muted">
+          {selectedImage && `${selectedImage.description} Cost: ${selectedImage.cost}. `}
+          Used when you ask for an image.
+        </p>
         <label className="mt-4 block text-sm text-muted">
           Step budget
           <input

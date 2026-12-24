@@ -69,6 +69,7 @@ class SendMessageRequest(BaseModel):
 
 class SettingsOut(BaseModel):
     model: str
+    image_model: str
     step_budget: int
     context_limit: int = 0
 
@@ -111,6 +112,7 @@ class McpServerUpdate(BaseModel):
 
 class SettingsUpdate(BaseModel):
     model: str
+    image_model: str | None = None
     step_budget: int = Field(ge=1, le=200)
 
 

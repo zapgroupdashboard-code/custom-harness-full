@@ -32,6 +32,15 @@ WORKSPACE.mkdir(exist_ok=True)
 # "moonshotai/kimi-k2").
 MODEL: str = "openai/gpt-4o-mini"
 
+# The default model for the generate_image tool. Must be in IMAGE_MODELS.
+IMAGE_MODEL: str = "google/gemini-nano-banana-3"
+
+# Where generated images are saved, inside the workspace.
+IMAGE_FOLDER: str = "images"
+
+# Detailed images can take more than a minute.
+IMAGE_TIMEOUT_SEC: int = 180
+
 
 # -- ReAct loop bounds --
 # Maximum number of tool-call rounds per user turn. When hit, the harness

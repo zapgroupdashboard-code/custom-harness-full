@@ -2,8 +2,10 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   deleteWorkspaceFile,
   downloadWorkspaceFile,
+  isImage,
   previewWorkspaceFile,
   uploadWorkspaceFile,
+  workspaceImageUrl,
 } from "../api";
 import type { WorkspaceFile } from "../types";
 
@@ -119,6 +121,12 @@ export function FilesPanel({
 
   async function onPreview(path: string) {
     setActionError(null);
+    if (isImage(path)) {
+      setPreviewPath(path);
+      setPreview("");
+      setTruncated(false);
+      return;
+    }
     setBusyPath(path);
     try {
       const result = await previewWorkspaceFile(path);
@@ -274,9 +282,17 @@ export function FilesPanel({
           {truncated && (
             <p className="mt-1 text-xs text-muted">Preview truncated at 200,000 characters.</p>
           )}
-          <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs text-paper">
-            {preview}
-          </pre>
+          {isImage(previewPath) ? (
+            <img
+              src={workspaceImageUrl(previewPath)}
+              alt={previewPath}
+              className="mt-2 max-w-full rounded-lg"
+            />
+          ) : (
+            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs text-paper">
+              {preview}
+            </pre>
+          )}
         </div>
       )}
     </>

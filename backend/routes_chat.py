@@ -21,7 +21,7 @@ from backend.runtime import (
     request_cancel,
 )
 from backend.turns import start_turn
-from backend.harness.models import MODELS
+from backend.harness.models import IMAGE_MODELS, MODELS
 from backend.schemas import (
     ConversationCreate,
     ConversationDetail,
@@ -51,6 +51,7 @@ from backend.harness.config import (
 from backend.harness.context import estimate_tokens
 from backend.harness.core.session import build_initial_messages, split_at_restart
 from backend.harness.skills import discover_skills, normalize_skill_name, write_skill
+from backend.harness.tools.image import IMAGE_TYPES
 from backend.harness.db import repo
 from backend.harness.db.models import User
 
@@ -296,6 +297,23 @@ def download_workspace_file(
     )
 
 
+@router.get("/workspace/image")
+def show_workspace_image(
+    path: str = Query(min_length=1),
+    user: User = Depends(get_current_user),
+) -> FileResponse:
+    """An image to show on the page. Other files are only offered as downloads."""
+    target = _workspace_file(path)
+    media_type = IMAGE_TYPES.get(target.suffix.lower())
+    if media_type is None:
+        raise HTTPException(status_code=415, detail="File is not a supported image")
+    return FileResponse(
+        target,
+        media_type=media_type,
+        headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.get("/workspace/preview", response_model=WorkspacePreviewOut)
 def preview_workspace_file(
     path: str = Query(min_length=1),
@@ -417,11 +435,17 @@ def list_models(user: User = Depends(get_current_user)) -> list[ModelOut]:
     return [ModelOut(id=model_id, **info) for model_id, info in MODELS.items()]
 
 
+@router.get("/image-models", response_model=list[ModelOut])
+def list_image_models(user: User = Depends(get_current_user)) -> list[ModelOut]:
+    return [ModelOut(id=model_id, **info) for model_id, info in IMAGE_MODELS.items()]
+
+
 @router.get("/settings", response_model=SettingsOut)
 def get_settings(user: User = Depends(get_current_user)) -> SettingsOut:
     settings = repo.get_settings(user.id)
     return SettingsOut(
         model=settings.get("model") or MODEL,
+        image_model=settings["image_model"],
         step_budget=settings.get("step_budget") or STEP_BUDGET,
         context_limit=COMPACTION_THRESHOLD,
     )
@@ -432,8 +456,14 @@ def put_settings(
     payload: SettingsUpdate, user: User = Depends(get_current_user)
 ) -> SettingsOut:
     # A saved model that has since left the list stays usable until it is changed.
-    current = repo.get_settings(user.id)["model"]
-    if payload.model not in MODELS and payload.model != current:
+    current = repo.get_settings(user.id)
+    if payload.model not in MODELS and payload.model != current["model"]:
         raise HTTPException(status_code=400, detail="Unknown model. Pick one from the list.")
-    settings = repo.put_settings(user.id, payload.model, payload.step_budget)
+    if payload.image_model not in {None, *IMAGE_MODELS, current["image_model"]}:
+        raise HTTPException(
+            status_code=400, detail="Unknown image model. Pick one from the list."
+        )
+    settings = repo.put_settings(
+        user.id, payload.model, payload.step_budget, payload.image_model
+    )
     return SettingsOut(**settings, context_limit=COMPACTION_THRESHOLD)

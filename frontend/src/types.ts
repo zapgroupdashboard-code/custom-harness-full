@@ -37,7 +37,10 @@ export type ConversationDetail = Conversation & {
 };
 
 export type Settings = {
+  /** The chat model. */
   model: string;
+  /** The model the agent uses to make images. */
+  image_model: string;
   step_budget: number;
   context_limit: number;
 };

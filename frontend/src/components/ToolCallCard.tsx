@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { downloadWorkspaceFile } from "../api";
+import { downloadWorkspaceFile, workspaceImageUrl } from "../api";
 import type { ToolCardState } from "../types";
 
 function writtenPath(card: ToolCardState): string | null {
@@ -8,6 +8,12 @@ function writtenPath(card: ToolCardState): string | null {
   if (typeof path !== "string" || !path.trim()) return null;
   if (card.result && !card.result.startsWith("wrote ")) return null;
   return path;
+}
+
+/** The image a generate_image call saved, or null if it failed. */
+function imagePath(card: ToolCardState): string | null {
+  if (card.name !== "generate_image") return null;
+  return card.result?.match(/^Created (\S+)/)?.[1] ?? null;
 }
 
 /** The first text argument, shown in the collapsed row to say what the call was about. */
@@ -23,7 +29,9 @@ function formatDuration(ms: number): string {
 export function ToolCallCard({ card }: { card: ToolCardState }) {
   const [open, setOpen] = useState(true);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const filePath = writtenPath(card);
+  const [imageMissing, setImageMissing] = useState(false);
+  const image = imagePath(card);
+  const filePath = writtenPath(card) ?? image;
 
   async function onDownload() {
     if (!filePath) return;
@@ -71,6 +79,19 @@ export function ToolCallCard({ card }: { card: ToolCardState }) {
         )}
       </div>
       {downloadError && <p className="px-4 pb-2 text-xs text-danger">{downloadError}</p>}
+      {image && !imageMissing && (
+        <a href={workspaceImageUrl(image)} target="_blank" rel="noreferrer" className="block px-4 py-2">
+          <img
+            src={workspaceImageUrl(image)}
+            alt={summary(card)}
+            onError={() => setImageMissing(true)}
+            className="max-h-[28rem] max-w-full rounded-lg"
+          />
+        </a>
+      )}
+      {image && imageMissing && (
+        <p className="px-4 pb-2 text-xs text-muted">{image} is no longer in the workspace.</p>
+      )}
       {open && (
         <div className="space-y-3 px-4 pt-1 pb-4">
           <pre className="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs text-muted [overflow-wrap:anywhere]">

@@ -46,9 +46,10 @@ python -m backend.create_user <username>
 - Tool calls appear as a list with name, main argument, duration, full arguments, and result. Click one to collapse it.
 - The status bar shows context usage (`tokens / 60,000`) and steps used (`steps / step budget`).
 - Pick the model from the menu under the chat title, or in Settings. It applies to all your chats from the next message. The choices come from `backend/harness/models.py`; edit that file and restart the backend to change them.
-- Settings can also change the step budget.
+- Settings has the chat model, the image model and the step budget. The image model is used when you ask for an image. Its choices are `IMAGE_MODELS` in the same file.
+- Images the agent makes appear in the chat and are saved in the `images` folder of the workspace. Ask for a change to edit one.
 - **Workspace** opens one side panel with five tabs: Plan, Memory, Files, Skills, and MCP.
-- The **Files** tab lists the shared workspace. You can preview a text file, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool row also has a Download button for the file it created.
+- The **Files** tab lists the shared workspace. You can preview a text file or an image, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool row also has a Download button for the file it created.
 - The **Plan** tab shows `plan.md`, and the **Memory** tab shows `AGENTS.md`.
 - The **Skills** tab lists workspace skills and can add or edit a `SKILL.md`.
 - **End session** rewrites `backend/workspace/AGENTS.md` from the conversation.
@@ -75,6 +76,7 @@ All file tools stay inside `backend/workspace`. Paths that escape the workspace 
 | `browser_read` | Read the open page again, or only the lines containing some text |
 | `browser_click` | Click a numbered link or button on the page |
 | `browser_type` | Fill a numbered field or pick from a dropdown, optionally pressing Enter |
+| `generate_image` | Create an image, or edit workspace images, with the image model from Settings |
 | `web_search` | Search the web through Tavily |
 | `auto_suggest` | Google autocomplete suggestions for a keyword |
 | `questions` | Google question suggestions for a keyword, Hebrew or English only |

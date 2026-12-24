@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -54,6 +54,15 @@ def get_engine() -> Engine:
 def init_db() -> None:
     engine = get_engine()
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """create_all makes missing tables, but does not change existing ones."""
+    columns = {column["name"] for column in inspect(engine).get_columns("user_settings")}
+    if "image_model" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE user_settings ADD COLUMN image_model VARCHAR"))
 
 
 def reset_engine() -> None:

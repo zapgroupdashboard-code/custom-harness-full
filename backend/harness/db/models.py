@@ -126,6 +126,8 @@ class UserSettings(Base):
     )
     model: Mapped[str] = mapped_column(String, nullable=False)
     step_budget: Mapped[int] = mapped_column(Integer, nullable=False)
+    # None means the default, IMAGE_MODEL.
+    image_model: Mapped[str | None] = mapped_column(String, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="settings")
 

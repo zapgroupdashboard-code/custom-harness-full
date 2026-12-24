@@ -165,6 +165,16 @@ export async function downloadWorkspaceFile(path: string): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+/** Address of a workspace image, for an <img>. */
+export function workspaceImageUrl(path: string): string {
+  return `/api/workspace/image?path=${encodeURIComponent(path)}`;
+}
+
+/** True for the image types the backend can show. */
+export function isImage(path: string): boolean {
+  return /\.(png|jpe?g|webp|gif)$/i.test(path);
+}
+
 export function previewWorkspaceFile(path: string) {
   return sendToApi<WorkspacePreview>(
     `/api/workspace/preview?path=${encodeURIComponent(path)}`,
@@ -249,6 +259,11 @@ export function listModels() {
   return sendToApi<ModelOption[]>("/api/models");
 }
 
+/** Image models that can be picked, from the same file. */
+export function listImageModels() {
+  return sendToApi<ModelOption[]>("/api/image-models");
+}
+
 export function getSettings() {
   return sendToApi<Settings>("/api/settings");
 }
@@ -258,6 +273,7 @@ export function putSettings(settings: Settings) {
     method: "PUT",
     body: JSON.stringify({
       model: settings.model,
+      image_model: settings.image_model,
       step_budget: settings.step_budget,
     }),
   });
