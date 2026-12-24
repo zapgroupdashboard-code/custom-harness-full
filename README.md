@@ -37,14 +37,16 @@ python -m backend.create_user <username>
 ## Chat UI
 
 - Sign in, then start, rename, reopen, and delete conversations. Each user sees only their own chats. The sidebar lists newest first and shows each chat’s last-updated date.
-- User bubbles are labeled `user`. Agent replies are labeled `agent`. While a turn is running, the agent bubble shows `Thinking`. When a tool is running, that bubble and the status line show `Running tool:<name>`.
+- User bubbles are labeled `user`. Agent replies are labeled `agent`. While a turn is running, the agent bubble shows `Thinking`. When a tool is running, it shows `Running <name>`.
 - **Stop** asks the current turn to halt between steps. A tool already in progress finishes first.
-- Tool calls appear as cards labeled `tool:<name>`, with arguments, result, and duration.
+- Tool calls appear as a list with name, main argument, duration, full arguments, and result. Click one to collapse it.
 - The status bar shows context usage (`tokens / 60,000`) and steps used (`steps / step budget`).
-- Settings can change the model and the step budget.
-- **Files** lists the shared workspace. You can preview a text file, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool card also has a Download button for the file it created.
-- **Plan** shows `plan.md` and `AGENTS.md` from the shared workspace.
-- **Skills** lists workspace skills and can add or edit a `SKILL.md`.
+- Pick the model from the menu under the chat title, or in Settings. It applies to all your chats from the next message. The choices come from `backend/harness/models.py`; edit that file and restart the backend to change them.
+- Settings can also change the step budget.
+- **Workspace** opens one side panel with four tabs: Plan, Memory, Files, and Skills.
+- The **Files** tab lists the shared workspace. You can preview a text file, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool row also has a Download button for the file it created.
+- The **Plan** tab shows `plan.md`, and the **Memory** tab shows `AGENTS.md`.
+- The **Skills** tab lists workspace skills and can add or edit a `SKILL.md`.
 - **End session** rewrites `backend/workspace/AGENTS.md` from the conversation.
 
 ## What the agent can do
@@ -91,13 +93,13 @@ The agent can write a script into the workspace and run it:
 
 The allow-list is the first word of each command segment:
 
-`python`, `python3`, `pip`, `pip3`, `ls`, `cat`, `wc`, `grep`, `find`, `head`, `tail`, `curl`, `which`, `echo`, `pwd`, `git`
+`python`, `python3`, `pip`, `pip3`, `node`, `npm`, `ls`, `cat`, `wc`, `grep`, `find`, `head`, `tail`, `curl`, `which`, `echo`, `pwd`, `git`
 
 Always refused: `rm`, `sudo`, `dd`, `mkfs`, `mv`.
 
 The policy checker splits on `;`, `&&`, `||`, and `|` without understanding quotes. A one-liner such as `python3 -c "import requests; from bs4 ..."` is refused because `from` is treated as a separate command. Put the code in a file and run `python3 script.py`.
 
-Node is installed in the image, but `node` is not on the allow-list, so `node script.js` is refused.
+The agent can install packages with `pip install` and `npm install`. Both install inside the sandbox only and are lost when it stops (30 minutes idle, or a backend restart). `node_modules` is a volume private to the sandbox, so on the host that folder stays empty. `package.json` and `package-lock.json` are saved in the workspace.
 
 Git tools run on the host workspace, not inside the sandbox.
 

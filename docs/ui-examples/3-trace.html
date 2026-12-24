@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness UI example: Trace</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--sans:Archivo,system-ui,sans-serif;--mono:"JetBrains Mono",monospace;--bg:#0f1d22;--surface:#0f1d22;--raise:#182c33;--line:#2a424a;--ink:#dfeaeb;--muted:#93abb0;--accent:#f2c14e}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:400 15px/1.55 var(--sans);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,textarea,select,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;text-align:start}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{display:block;width:100%;border:0;background:none;resize:none;outline:none;field-sizing:content;min-height:26px;max-height:160px}
+textarea::placeholder{color:var(--muted);opacity:1}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+code,.mono{font-family:var(--mono);font-size:.88em}
+pre{font:400 12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.answer>*+*{margin-top:14px}
+.answer table{width:100%;border-collapse:collapse}
+.answer th,.answer td{padding:9px 12px 9px 0;text-align:start;border-bottom:1px solid var(--line);vertical-align:top}
+.answer th{font-weight:500;color:var(--muted);font-size:13px}
+.answer td:last-child,.answer th:last-child{text-align:end;padding-inline-end:0;font-variant-numeric:tabular-nums}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.meter{display:inline-block;width:64px;height:4px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}
+.meter i{display:block;height:100%;background:var(--accent)}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.phead h2{font-size:17px;font-weight:600}
+.plan{list-style:none;padding:0}
+.plan li{display:flex;gap:10px;padding:8px 0;align-items:flex-start}
+.plan b{flex:none;width:16px;height:16px;margin-top:4px;border:1.5px solid var(--muted);border-radius:50%}
+.plan .done{color:var(--muted)}
+.plan .done b{border-color:var(--accent);background:var(--accent);position:relative}
+.plan .done b::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--surface);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.row{padding:11px 0;border-bottom:1px solid var(--line)}
+.row small,.hint{color:var(--muted);font-size:13px}
+.row .mono{display:flex;justify-content:space-between;gap:12px}
+.field{display:block;margin-bottom:16px;font-size:14px;color:var(--muted)}
+.field input,.field select{display:block;width:100%;margin-top:5px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.toast{position:fixed;z-index:30;bottom:120px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:14px;max-width:90vw}
+.toast:empty{display:none}
+.scrim{display:none;position:fixed;inset:0;z-index:8;background:#0007}
+.only-busy,.busy .only-idle{display:none!important}.busy .only-busy{display:inline-flex!important}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s .8s linear infinite;vertical-align:-1px}
+@keyframes s{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:3s!important;transition:none!important}}
+*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+
+body{display:grid;grid-template:52px minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);height:100dvh;font-size:14px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 16px;border-bottom:1px solid var(--line)}
+header strong{font-weight:600;font-size:16px;margin-inline-end:10px}
+.tb{padding:6px 10px;border-radius:4px;color:var(--muted);white-space:nowrap}.tb:hover{color:var(--ink);background:var(--raise)}
+.sw{display:flex;gap:8px;min-width:0;color:var(--ink)}.sw::after{content:"▾";color:var(--muted)}
+.gap{flex:1}.stat{display:flex;gap:18px;color:var(--muted);font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.side{display:none;position:fixed;z-index:12;top:48px;left:100px;width:min(330px,calc(100vw - 32px));padding:6px;background:var(--raise);border:1px solid var(--line);border-radius:6px;box-shadow:0 20px 50px #0008}
+.menu-open .side{display:block}
+.conv{display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;border-radius:4px}.conv small{color:var(--muted)}
+.conv:hover,.conv[aria-current]{background:var(--line)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;border-inline-end:1px solid var(--line)}
+.feed{flex:1;overflow:auto;padding:20px}
+.turn+.turn{margin-top:30px}
+.user{padding-inline-start:14px;border-inline-start:3px solid var(--accent);font-size:16px;font-weight:500;overflow-wrap:anywhere}
+.steps{margin:18px 0;border-block:1px solid var(--line)}
+.st{display:grid;grid-template-columns:110px minmax(0,1fr) 58px;gap:12px;align-items:center;width:100%;padding:8px 6px;font-size:13px}
+.st+.st{border-top:1px solid var(--line)}.st:hover{background:var(--raise)}.st[aria-pressed=true]{background:var(--raise)}
+.st[aria-pressed=true] .mono{color:var(--accent)}
+.bar{height:8px;position:relative;background:var(--raise);border-radius:2px}.st[aria-pressed=true] .bar{background:var(--line)}
+.bar i{position:absolute;inset-block:0;min-width:3px;background:#6fa8b5;border-radius:2px}.st[aria-pressed=true] .bar i{background:var(--accent)}
+.st small{text-align:end;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px}
+.wait{margin-top:14px;color:var(--muted)}
+.answer{font-size:15px}.answer code{color:var(--accent)}
+.empty{padding-top:14vh}.empty h2{font-size:24px;font-weight:600}.empty p{color:var(--muted);margin-top:6px}
+.dock{display:flex;align-items:flex-end;gap:12px;padding:14px 20px;border-top:1px solid var(--line)}
+.dock:focus-within{border-top-color:var(--accent)}.dock textarea{margin-block:5px;font-size:15px}
+.go{padding:7px 16px;border-radius:4px;background:var(--accent);color:#0f1d22;font-weight:600}
+.halt{padding:7px 16px;border-radius:4px;border:1px solid #f08b7b;color:#f08b7b}
+.panel{display:flex;flex-direction:column;min-width:0;min-height:0;background:#0b161a}
+.panel{--surface:#0b161a}
+.tabs{display:flex;gap:2px;padding:8px 14px 0;border-bottom:1px solid var(--line);overflow:auto hidden;flex:none}
+.tabs button{padding:8px 11px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+.pbody{flex:1;overflow:auto;padding:20px}
+.tr h2{font:500 17px var(--mono)}.tr h3{font-size:13px;font-weight:500;color:var(--muted);margin:20px 0 7px}
+.tr pre{padding:12px 14px;background:var(--raise);border-radius:4px}
+.back{display:none}
+@media(max-width:1000px){.stat [data-slot=ctx] .meter{display:none}}
+@media(max-width:820px){body{grid-template-columns:minmax(0,1fr)}.stat{display:none}.panel{position:fixed;inset:52px 0 0;z-index:9;visibility:hidden}.panel-open .panel{visibility:visible}.back{display:block}main{border:0}.side{left:16px}header strong{display:none}}
+</style>
+</head>
+<body>
+<header><strong>Harness</strong><button class="tb sw" data-act="menu"><span class="trunc" data-slot="title"></span></button><button class="tb" data-act="new">New</button><span class="gap"></span><div class="stat"><span data-slot="steps"></span><span data-slot="ctx"></span></div><button class="tb back" data-act="panel:plan">Details</button><button class="tb" data-act="end">End session</button></header>
+<nav class="side" data-slot="convs" aria-label="Conversations"></nav>
+<main><div class="feed" data-slot="feed"></div><div class="dock"><textarea rows="1" aria-label="Message" placeholder="Message the agent"></textarea><button class="go only-idle" data-act="send">Send</button><button class="halt only-busy" data-act="stop">Stop</button></div></main>
+<aside class="panel" aria-label="Details"><div class="tabs"><button data-act="panel:trace">Step</button><button data-act="panel:plan">Plan</button><button data-act="panel:files">Files</button><button data-act="panel:skills">Skills</button><button data-act="panel:settings">Settings</button><button class="back" data-act="close">Close</button></div><div class="pbody" data-slot="panel"></div></aside>
+<script>
+window.HOME_PANEL = "trace";
+// Selected step is encoded as turn * 100 + step.
+window.TRACE = () => {
+  const s = S.turns[Math.floor(S.sel / 100)]?.steps[S.sel % 100];
+  if (!s) return `<p class="hint">Select a step to see what went in and what came back.</p>`;
+  return `<div class="tr"><h2>${s.name}</h2><p class="hint">${s.running ? "Running" : `${s.note} in ${dur(s.ms)}`}</p><h3>Input</h3><pre>${esc(s.args)}</pre><h3>Output</h3><pre dir="auto">${s.running ? "Waiting for the result" : esc(s.result)}</pre></div>`;
+};
+const turnHTML = (t, i) => {
+  const total = t.steps.reduce((a, s) => a + s.ms, 0); let at = 0;
+  const rows = t.steps.map((s, j) => { const left = Math.min(at / total * 100, 98); at += s.ms; const id = i * 100 + j;
+    return `<button class="st" data-act="sel:${id}" aria-pressed="${S.sel === id}"><span class="mono trunc">${s.name}</span><span class="bar"><i style="left:${left}%;width:${Math.min(s.ms / total * 100, 100 - left)}%"></i></span><small>${s.running ? '<span class="spin"></span>' : dur(s.ms)}</small></button>`; }).join("");
+  return `<article class="turn"><div class="user" dir="auto">${esc(t.user)}</div>${rows ? `<div class="steps">${rows}</div>` : ""}${t.answer ? `<div class="answer" ${rows ? "" : 'style="margin-top:16px"'}>${t.answer}</div>` : rows ? "" : `<div class="wait"><span class="spin"></span> Thinking</div>`}</article>`;
+};
+// Sample data and a simulated agent turn. Nothing here talks to the backend.
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const dur = (ms) => (ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s");
+const CONVS = [["Plumber keywords in Hebrew", "Today"], ["Sitemap diff script", "Yesterday"], ["Summarise crawl errors", "22 Dec"], ["Landing page headlines", "19 Dec"], ["Fix CSV encoding", "17 Dec"]];
+const STEPS = [
+  { name: "auto_suggest", arg: "אינסטלטור", args: '{ "keyword": "אינסטלטור", "lang": "he" }', result: "אינסטלטור תל אביב\nאינסטלטור 24 שעות\nאינסטלטור מחיר\nאינסטלטור חירום\n…6 more", note: "10 suggestions", ms: 412 },
+  { name: "questions", arg: "אינסטלטור", args: '{ "keyword": "אינסטלטור", "lang": "he" }', result: "אינסטלטור כמה עולה\nאינסטלטור איך לבחור\nאינסטלטור מתי להזמין\n…11 more", note: "14 questions", ms: 6200 },
+  { name: "write", arg: "keywords.csv", args: '{ "path": "keywords.csv" }', result: "Wrote keywords.csv (24 keywords)", note: "24 keywords", ms: 8 },
+  { name: "update_plan", arg: "Group by intent", args: '{ "task": "Group by intent", "status": "done" }', result: "Updated plan.md", note: "Marked done", ms: 5 },
+];
+const ANSWER = `<p>I found 24 keywords and grouped them by what the searcher wants. Price questions would make a good first page.</p>
+<table><thead><tr><th>Intent</th><th>Example</th><th>Keywords</th></tr></thead><tbody>
+<tr><td>Local</td><td><bdi>אינסטלטור תל אביב</bdi></td><td>9</td></tr>
+<tr><td>Price</td><td><bdi>אינסטלטור כמה עולה</bdi></td><td>8</td></tr>
+<tr><td>Urgent</td><td><bdi>אינסטלטור 24 שעות</bdi></td><td>7</td></tr></tbody></table>
+<p>The full list is in <code>keywords.csv</code>. These are search suggestions, so they don't include search volume.</p>`;
+const S = { conv: 0, title: CONVS[0][0], busy: false, panel: null, sel: 1, ctx: 8240, used: 4,
+  turns: [{ user: "Find Hebrew keywords for a plumber and group them by intent", steps: STEPS, answer: ANSWER }] };
+let timer;
+const panels = {
+  plan: () => `<ul class="plan">${[["Collect suggestions", 1], ["Collect questions", 1], ["Group by intent", 1], ["Draft page outline", 0], ["Write meta titles", 0]].map(([t, d]) => `<li class="${d ? "done" : ""}"><b></b><span>${t}</span></li>`).join("")}</ul><p class="hint" style="margin-top:12px">From plan.md. The agent updates it as it works.</p>`,
+  files: () => [["keywords.csv", "1.1 KB"], ["plan.md", "214 B"], ["AGENTS.md", "2.4 KB"], ["sitemap_diff.py", "3.8 KB"]].map(([n, s]) => `<div class="row mono"><span class="trunc">${n}</span><small>${s}</small></div>`).join(""),
+  skills: () => [["keyword-grouping", "Sort keywords by search intent"], ["csv-cleanup", "Fix encoding and column order"]].map(([n, d]) => `<div class="row"><div>${n}</div><small>${d}</small></div>`).join(""),
+  settings: () => `<label class="field">Model<select><option>openai/gpt-4o-mini</option></select></label><label class="field">Step budget<input type="number" value="25"></label>`,
+};
+if (window.TRACE) panels.trace = window.TRACE;
+const slot = (n, h) => document.querySelectorAll(`[data-slot=${n}]`).forEach((e) => { e.innerHTML = h; });
+function render() {
+  const open = new Set([...document.querySelectorAll("details[open]")].map((d) => d.dataset.k));
+  document.body.classList.toggle("busy", S.busy);
+  document.body.classList.toggle("panel-open", !!S.panel);
+  slot("title", esc(S.title));
+  slot("convs", CONVS.map(([t, d], i) => `<button class="conv" data-act="conv:${i}" ${i === S.conv ? 'aria-current="true"' : ""}><span class="trunc">${t}</span><small>${d}</small></button>`).join(""));
+  slot("feed", S.turns.length ? S.turns.map(turnHTML).join("") : `<div class="empty"><h2>What should the agent work on?</h2><p>It can search, write files and run scripts in your shared workspace.</p></div>`);
+  slot("ctx", `<span class="meter"><i style="width:${S.ctx / 600}%"></i></span> ${S.ctx.toLocaleString("en")} / 60,000 context`);
+  slot("steps", `${S.used} / 25 steps`);
+  const p = S.panel || window.HOME_PANEL;
+  if (p) { slot("ptitle", p[0].toUpperCase() + p.slice(1)); slot("panel", panels[p]()); }
+  document.querySelectorAll("[data-act^='panel:']").forEach((b) => b.setAttribute("aria-pressed", b.dataset.act === "panel:" + p));
+  document.querySelectorAll("details").forEach((d) => { if (open.has(d.dataset.k)) d.open = true; });
+}
+const bottom = () => { const f = $("[data-slot=feed]"); f.scrollTop = f.scrollHeight; };
+function toast(m) { $(".toast").textContent = m; setTimeout(() => { $(".toast").textContent = ""; }, 3000); }
+function send() {
+  const box = $("textarea"), text = box.value.trim();
+  if (!text || S.busy) return;
+  box.value = "";
+  const turn = { user: text, steps: [], answer: "" };
+  S.turns.push(turn); S.busy = true; S.used = 0; render(); bottom();
+  const queue = STEPS.slice(0, 2);
+  const next = () => {
+    const last = turn.steps.at(-1);
+    if (last) last.running = false;
+    const step = queue.shift();
+    if (step) { turn.steps.push({ ...step, running: true }); S.used++; S.ctx += 900; timer = setTimeout(next, 1500); }
+    else { turn.answer = "<p>This is a sample reply. In the real app, the agent's answer appears here.</p>"; S.busy = false; }
+    render(); bottom();
+  };
+  timer = setTimeout(next, 700);
+}
+function stop() {
+  clearTimeout(timer); S.busy = false;
+  const t = S.turns.at(-1); t.steps.forEach((s) => { s.running = false; }); t.answer = "<p>Stopped.</p>"; render();
+}
+const closeAll = () => { S.panel = null; document.body.classList.remove("menu-open"); };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const [act, v] = b.dataset.act.split(":");
+  if (act === "send") return send();
+  if (act === "stop") return stop();
+  if (act === "end") return toast("Session ended. Memory saved to AGENTS.md.");
+  if (act === "menu") return document.body.classList.toggle("menu-open");
+  if (act === "close") closeAll();
+  if (act === "panel") { const same = S.panel === v && !window.HOME_PANEL; closeAll(); S.panel = same ? null : v; }
+  if (act === "sel") { S.sel = +v; S.panel = "trace"; }
+  if (act === "new" || act === "conv") {
+    if (S.busy) stop();
+    closeAll(); S.used = 0; S.ctx = 1900;
+    if (act === "new") { S.conv = -1; S.title = "New chat"; S.turns = []; }
+    else { S.conv = +v; S.title = CONVS[v][0]; S.turns = [{ user: +v ? S.title : "Find Hebrew keywords for a plumber and group them by intent", steps: +v ? [] : STEPS, answer: +v ? "<p>Sample conversation. The first one in the list has full content.</p>" : ANSWER }]; if (!+v) { S.used = 4; S.ctx = 8240; } }
+  }
+  render();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeAll(); render(); }
+  if (e.target.matches("textarea") && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+render();
+</script>
+<div class="toast" role="status"></div>
+</body>
+</html>

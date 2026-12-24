@@ -20,6 +20,10 @@ in your summary.
 If a skill in the catalog matches the task, read that SKILL.md and
 follow it. You cannot create or update skills.
 
+bash runs in a sandbox with internet access. If a script fails with
+ModuleNotFoundError or "Cannot find module", run pip install or
+npm install for the package and try again.
+
 Tool output handling:
 - Large tool outputs may be offloaded to `.tool_outputs/*.txt` files.
   Use `read()` on the marker path when you need the full content.

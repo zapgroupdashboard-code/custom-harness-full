@@ -1,6 +1,7 @@
 """Bash tool: the meta-tool that gives the agent access to the shell.
 """
 
+import re
 from contextvars import ContextVar
 
 from backend.harness.tools.registry import tool
@@ -107,6 +108,37 @@ def _combine_output(stdout: str, stderr: str) -> str:
     return stdout or stderr
 
 
+_MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^']+)'")
+# Paths such as './util' or '/workspace/app.js' are missing files, not packages.
+_MISSING_NODE_PACKAGE = re.compile(r"Cannot find (?:module|package) '([^'./][^']*)'")
+
+
+def _missing_module_hint(output: str) -> str:
+    """Tell the model how to recover from a missing Python or Node package.
+
+    Smaller models sometimes give up here and claim they can't install
+    anything, so the next step is spelled out next to the error.
+    """
+    node_match = _MISSING_NODE_PACKAGE.search(output)
+    if node_match is not None:
+        parts = node_match.group(1).split("/")
+        package = "/".join(parts[:2]) if parts[0].startswith("@") else parts[0]
+        return (
+            "\n[hint] You can install packages in this sandbox. Install it now with "
+            f'bash("npm install {package}") and run the command again.'
+        )
+    match = _MISSING_MODULE.search(output)
+    if match is None:
+        return ""
+    module = match.group(1).split(".")[0]
+    return (
+        f"\n[hint] You can install packages in this sandbox. If '{module}' is a "
+        "third-party package, install it now with bash(\"pip install <package>\") "
+        "and run the command again. The package name can differ from the import "
+        "name (bs4 is beautifulsoup4, PIL is pillow)."
+    )
+
+
 @tool
 def bash(command: str) -> str:
     """Execute a bash command in the workspace and return its combined output.
@@ -117,7 +149,7 @@ def bash(command: str) -> str:
 
     Use bash for anything the filesystem or git tools don't cover: running
     scripts, invoking system utilities (grep, find, curl, wc, sort),
-    installing packages (pip install ...), or executing code the agent has
+    installing packages (pip install ..., npm install ...), or executing code the agent has
     written to a file (python script.py, node script.js).
 
     Returns stdout followed by stderr (when non-empty). Exit codes other
@@ -155,6 +187,6 @@ def bash(command: str) -> str:
 
     # Step 5: surface non-zero exit code with the [bash exit N] prefix.
     if exit_code != 0:
-        return f"[bash exit {exit_code}] {output}"
+        return f"[bash exit {exit_code}] {output}{_missing_module_hint(output)}"
 
     return output

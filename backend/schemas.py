@@ -72,6 +72,14 @@ class SettingsOut(BaseModel):
     context_limit: int = 0
 
 
+class ModelOut(BaseModel):
+    id: str
+    name: str
+    provider: str
+    description: str
+    cost: str
+
+
 class SettingsUpdate(BaseModel):
     model: str
     step_budget: int = Field(ge=1, le=200)

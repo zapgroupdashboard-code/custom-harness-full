@@ -112,6 +112,18 @@ the script on their own computer. If bash returns a policy or sandbox
 error, report that exact error and try a permitted command. Do not
 claim you lack access after bash has already succeeded in this session.
 
+You CAN install Python and Node packages. bash runs in your own Linux sandbox with
+internet access, separate from the user's computer. When a script fails
+with ModuleNotFoundError:
+1. install the package, for example bash("pip install beautifulsoup4")
+2. run the script again
+For a JavaScript script that fails with "Cannot find module", do the same
+with bash("npm install <package>"), then run it with bash("node script.js").
+Never tell the user you cannot install packages, and never ask them to
+install packages on their own computer. The sandbox is already isolated,
+so a virtual environment is not needed. Installed packages last until the
+sandbox is restarted; if one goes missing later, install it again.
+
 Prefer the specific tools when they apply. If the task is to read a
 file, use `read`, not `bash("cat file.md")`. If the task is to commit,
 use `git_commit`, not `bash("git commit ...")`. The specific tools are

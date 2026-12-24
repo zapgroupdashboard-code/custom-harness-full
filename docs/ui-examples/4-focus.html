@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness UI example: Focus</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&family=Figtree:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
+<style>
+:root{--sans:Figtree,system-ui,sans-serif;--disp:"Bricolage Grotesque",var(--sans);--mono:"IBM Plex Mono",monospace;--bg:#efe8f0;--surface:#fff;--line:#e0d5e2;--ink:#2b1730;--muted:#705c75;--accent:#7a2d82}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:400 15px/1.55 var(--sans);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,textarea,select,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;text-align:start}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{display:block;width:100%;border:0;background:none;resize:none;outline:none;field-sizing:content;min-height:26px;max-height:160px}
+textarea::placeholder{color:var(--muted);opacity:1}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+code,.mono{font-family:var(--mono);font-size:.88em}
+pre{font:400 12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.answer>*+*{margin-top:14px}
+.answer table{width:100%;border-collapse:collapse}
+.answer th,.answer td{padding:9px 12px 9px 0;text-align:start;border-bottom:1px solid var(--line);vertical-align:top}
+.answer th{font-weight:500;color:var(--muted);font-size:13px}
+.answer td:last-child,.answer th:last-child{text-align:end;padding-inline-end:0;font-variant-numeric:tabular-nums}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.meter{display:inline-block;width:64px;height:4px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}
+.meter i{display:block;height:100%;background:var(--accent)}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.phead h2{font-size:17px;font-weight:600}
+.plan{list-style:none;padding:0}
+.plan li{display:flex;gap:10px;padding:8px 0;align-items:flex-start}
+.plan b{flex:none;width:16px;height:16px;margin-top:4px;border:1.5px solid var(--muted);border-radius:50%}
+.plan .done{color:var(--muted)}
+.plan .done b{border-color:var(--accent);background:var(--accent);position:relative}
+.plan .done b::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--surface);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.row{padding:11px 0;border-bottom:1px solid var(--line)}
+.row small,.hint{color:var(--muted);font-size:13px}
+.row .mono{display:flex;justify-content:space-between;gap:12px}
+.field{display:block;margin-bottom:16px;font-size:14px;color:var(--muted)}
+.field input,.field select{display:block;width:100%;margin-top:5px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.toast{position:fixed;z-index:30;bottom:120px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:14px;max-width:90vw}
+.toast:empty{display:none}
+.scrim{display:none;position:fixed;inset:0;z-index:8;background:#0007}
+.only-busy,.busy .only-idle{display:none!important}.busy .only-busy{display:inline-flex!important}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s .8s linear infinite;vertical-align:-1px}
+@keyframes s{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:3s!important;transition:none!important}}
+*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+
+body{display:flex;flex-direction:column;height:100dvh;font-size:16px}
+header{display:flex;align-items:center;gap:4px;padding:14px 22px}
+.tb{padding:8px 13px;border-radius:99px;font-size:14.5px;font-weight:500;white-space:nowrap}.tb:hover,.tb[aria-pressed=true]{background:#e0d2e3}
+.sw{display:flex;gap:8px;min-width:0;font-weight:600}.sw::after{content:"▾";color:var(--muted)}
+.gap{flex:1}
+.feed{flex:1;overflow:auto;padding:28px 22px 150px}
+.turn,.empty{max-width:760px;margin-inline:auto}.turn+.turn{margin-top:64px}
+.user{font:600 clamp(26px,4.4vw,40px)/1.12 var(--disp);letter-spacing:-.025em;text-wrap:balance;overflow-wrap:anywhere}
+.work{margin:18px 0 22px;color:var(--muted);font-size:14.5px}
+.work summary{width:fit-content;text-decoration:underline;text-decoration-color:#bfa9c3;text-underline-offset:4px}.work summary:hover{color:var(--ink)}
+.work ol{list-style:none;padding:14px 0 0;display:grid;gap:8px}
+.work li{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:12px;align-items:baseline}
+.work li .mono{color:var(--accent)}
+.answer{background:var(--surface);border-radius:20px;padding:30px 34px;font-size:17px;line-height:1.6}
+.answer code{color:var(--accent)}
+.file{display:flex;align-items:center;gap:14px;margin-top:20px!important;padding:14px 16px;border-radius:12px;background:var(--bg)}
+.file div{flex:1;min-width:0}.file small{display:block;color:var(--muted)}
+.empty{padding-top:14vh}.empty h2{font:600 clamp(30px,5vw,48px)/1.08 var(--disp);letter-spacing:-.03em;text-wrap:balance}.empty p{color:var(--muted);margin-top:12px;font-size:18px}
+.dock{position:fixed;inset:auto 10px 0 0;padding:24px 22px 20px;pointer-events:none;background:linear-gradient(transparent,var(--bg) 45%)}
+.box{pointer-events:auto;max-width:760px;margin-inline:auto;display:flex;align-items:flex-end;gap:12px;padding:10px 10px 10px 24px;border-radius:28px;background:var(--ink);color:#fff}
+.box textarea{margin-block:7px}.box textarea::placeholder{color:#c9b6cd}
+.go,.halt{padding:9px 20px;border-radius:99px;background:#fff;color:var(--ink);font-weight:600}.box :focus-visible{outline-color:#e3a8ea}
+.box:focus-within{box-shadow:0 0 0 3px #b77cbe}
+.stat{pointer-events:auto;max-width:760px;margin:9px auto 0;padding-inline:24px;display:flex;gap:20px;font-size:13px;color:var(--muted)}
+.side,.panel{display:none;position:fixed;z-index:12;top:62px;background:var(--surface);border-radius:18px;box-shadow:0 24px 70px #2b173038;max-height:70dvh;overflow:auto}
+.side{left:22px;width:min(350px,calc(100vw - 32px));padding:10px}.panel{right:22px;width:min(370px,calc(100vw - 32px));padding:22px}
+.menu-open .side,.panel-open .panel{display:block}.menu-open .scrim,.panel-open .scrim{display:block;background:transparent}
+.conv{display:flex;justify-content:space-between;gap:12px;width:100%;padding:11px 13px;border-radius:11px;font-size:15px}.conv small{color:var(--muted)}
+.conv:hover,.conv[aria-current]{background:var(--bg)}
+@media(max-width:640px){header{padding-inline:10px;flex-wrap:wrap}.gap{flex-basis:100%;height:0}.side,.panel{left:16px;right:auto;top:104px}.answer{padding:22px 20px;font-size:16px}.work li{grid-template-columns:104px minmax(0,1fr) auto}}
+</style>
+</head>
+<body>
+<header><button class="tb sw" data-act="menu"><span class="trunc" data-slot="title"></span></button><button class="tb" data-act="new">New chat</button><span class="gap"></span><button class="tb" data-act="panel:plan">Plan</button><button class="tb" data-act="panel:files">Files</button><button class="tb" data-act="panel:skills">Skills</button><button class="tb" data-act="panel:settings">Settings</button><button class="tb" data-act="end">End session</button></header>
+<main class="feed" data-slot="feed"></main>
+<div class="dock"><div class="box"><textarea rows="1" aria-label="Message" placeholder="Ask a follow-up"></textarea><button class="go only-idle" data-act="send">Send</button><button class="halt only-busy" data-act="stop">Stop</button></div><div class="stat"><span data-slot="ctx"></span><span data-slot="steps"></span></div></div>
+<div class="scrim" data-act="close"></div>
+<nav class="side" data-slot="convs" aria-label="Conversations"></nav>
+<section class="panel"><div class="phead"><h2 data-slot="ptitle"></h2><button class="tb" data-act="close">Close</button></div><div data-slot="panel"></div></section>
+<script>
+const turnHTML = (t, i) => {
+  const run = t.steps.find((s) => s.running), wrote = t.steps.some((s) => s.name === "write");
+  const line = !t.answer ? `<span class="spin"></span> ${run ? `Running <span class="mono">${run.name}</span>` : "Thinking"}` : `Worked for ${dur(t.steps.reduce((a, s) => a + s.ms, 0))} in ${t.steps.length} steps`;
+  return `<article class="turn"><h2 class="user" dir="auto">${esc(t.user)}</h2>
+${!t.answer || t.steps.length ? `<details class="work" data-k="${i}"><summary>${line}</summary><ol>${t.steps.map((s) => `<li><span class="mono">${s.name}</span><span class="trunc"><bdi>${s.arg}</bdi></span><span>${s.running ? "Running" : s.note}</span></li>`).join("")}</ol></details>` : '<div style="height:22px"></div>'}
+${t.answer ? `<div class="answer">${t.answer}${wrote ? '<div class="file"><div><span class="mono">keywords.csv</span><small>24 keywords, 1.1 KB</small></div><button class="tb" data-act="panel:files">Open files</button></div>' : ""}</div>` : ""}</article>`;
+};
+// Sample data and a simulated agent turn. Nothing here talks to the backend.
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const dur = (ms) => (ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s");
+const CONVS = [["Plumber keywords in Hebrew", "Today"], ["Sitemap diff script", "Yesterday"], ["Summarise crawl errors", "22 Dec"], ["Landing page headlines", "19 Dec"], ["Fix CSV encoding", "17 Dec"]];
+const STEPS = [
+  { name: "auto_suggest", arg: "אינסטלטור", args: '{ "keyword": "אינסטלטור", "lang": "he" }', result: "אינסטלטור תל אביב\nאינסטלטור 24 שעות\nאינסטלטור מחיר\nאינסטלטור חירום\n…6 more", note: "10 suggestions", ms: 412 },
+  { name: "questions", arg: "אינסטלטור", args: '{ "keyword": "אינסטלטור", "lang": "he" }', result: "אינסטלטור כמה עולה\nאינסטלטור איך לבחור\nאינסטלטור מתי להזמין\n…11 more", note: "14 questions", ms: 6200 },
+  { name: "write", arg: "keywords.csv", args: '{ "path": "keywords.csv" }', result: "Wrote keywords.csv (24 keywords)", note: "24 keywords", ms: 8 },
+  { name: "update_plan", arg: "Group by intent", args: '{ "task": "Group by intent", "status": "done" }', result: "Updated plan.md", note: "Marked done", ms: 5 },
+];
+const ANSWER = `<p>I found 24 keywords and grouped them by what the searcher wants. Price questions would make a good first page.</p>
+<table><thead><tr><th>Intent</th><th>Example</th><th>Keywords</th></tr></thead><tbody>
+<tr><td>Local</td><td><bdi>אינסטלטור תל אביב</bdi></td><td>9</td></tr>
+<tr><td>Price</td><td><bdi>אינסטלטור כמה עולה</bdi></td><td>8</td></tr>
+<tr><td>Urgent</td><td><bdi>אינסטלטור 24 שעות</bdi></td><td>7</td></tr></tbody></table>
+<p>The full list is in <code>keywords.csv</code>. These are search suggestions, so they don't include search volume.</p>`;
+const S = { conv: 0, title: CONVS[0][0], busy: false, panel: null, sel: 1, ctx: 8240, used: 4,
+  turns: [{ user: "Find Hebrew keywords for a plumber and group them by intent", steps: STEPS, answer: ANSWER }] };
+let timer;
+const panels = {
+  plan: () => `<ul class="plan">${[["Collect suggestions", 1], ["Collect questions", 1], ["Group by intent", 1], ["Draft page outline", 0], ["Write meta titles", 0]].map(([t, d]) => `<li class="${d ? "done" : ""}"><b></b><span>${t}</span></li>`).join("")}</ul><p class="hint" style="margin-top:12px">From plan.md. The agent updates it as it works.</p>`,
+  files: () => [["keywords.csv", "1.1 KB"], ["plan.md", "214 B"], ["AGENTS.md", "2.4 KB"], ["sitemap_diff.py", "3.8 KB"]].map(([n, s]) => `<div class="row mono"><span class="trunc">${n}</span><small>${s}</small></div>`).join(""),
+  skills: () => [["keyword-grouping", "Sort keywords by search intent"], ["csv-cleanup", "Fix encoding and column order"]].map(([n, d]) => `<div class="row"><div>${n}</div><small>${d}</small></div>`).join(""),
+  settings: () => `<label class="field">Model<select><option>openai/gpt-4o-mini</option></select></label><label class="field">Step budget<input type="number" value="25"></label>`,
+};
+if (window.TRACE) panels.trace = window.TRACE;
+const slot = (n, h) => document.querySelectorAll(`[data-slot=${n}]`).forEach((e) => { e.innerHTML = h; });
+function render() {
+  const open = new Set([...document.querySelectorAll("details[open]")].map((d) => d.dataset.k));
+  document.body.classList.toggle("busy", S.busy);
+  document.body.classList.toggle("panel-open", !!S.panel);
+  slot("title", esc(S.title));
+  slot("convs", CONVS.map(([t, d], i) => `<button class="conv" data-act="conv:${i}" ${i === S.conv ? 'aria-current="true"' : ""}><span class="trunc">${t}</span><small>${d}</small></button>`).join(""));
+  slot("feed", S.turns.length ? S.turns.map(turnHTML).join("") : `<div class="empty"><h2>What should the agent work on?</h2><p>It can search, write files and run scripts in your shared workspace.</p></div>`);
+  slot("ctx", `<span class="meter"><i style="width:${S.ctx / 600}%"></i></span> ${S.ctx.toLocaleString("en")} / 60,000 context`);
+  slot("steps", `${S.used} / 25 steps`);
+  const p = S.panel || window.HOME_PANEL;
+  if (p) { slot("ptitle", p[0].toUpperCase() + p.slice(1)); slot("panel", panels[p]()); }
+  document.querySelectorAll("[data-act^='panel:']").forEach((b) => b.setAttribute("aria-pressed", b.dataset.act === "panel:" + p));
+  document.querySelectorAll("details").forEach((d) => { if (open.has(d.dataset.k)) d.open = true; });
+}
+const bottom = () => { const f = $("[data-slot=feed]"); f.scrollTop = f.scrollHeight; };
+function toast(m) { $(".toast").textContent = m; setTimeout(() => { $(".toast").textContent = ""; }, 3000); }
+function send() {
+  const box = $("textarea"), text = box.value.trim();
+  if (!text || S.busy) return;
+  box.value = "";
+  const turn = { user: text, steps: [], answer: "" };
+  S.turns.push(turn); S.busy = true; S.used = 0; render(); bottom();
+  const queue = STEPS.slice(0, 2);
+  const next = () => {
+    const last = turn.steps.at(-1);
+    if (last) last.running = false;
+    const step = queue.shift();
+    if (step) { turn.steps.push({ ...step, running: true }); S.used++; S.ctx += 900; timer = setTimeout(next, 1500); }
+    else { turn.answer = "<p>This is a sample reply. In the real app, the agent's answer appears here.</p>"; S.busy = false; }
+    render(); bottom();
+  };
+  timer = setTimeout(next, 700);
+}
+function stop() {
+  clearTimeout(timer); S.busy = false;
+  const t = S.turns.at(-1); t.steps.forEach((s) => { s.running = false; }); t.answer = "<p>Stopped.</p>"; render();
+}
+const closeAll = () => { S.panel = null; document.body.classList.remove("menu-open"); };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const [act, v] = b.dataset.act.split(":");
+  if (act === "send") return send();
+  if (act === "stop") return stop();
+  if (act === "end") return toast("Session ended. Memory saved to AGENTS.md.");
+  if (act === "menu") return document.body.classList.toggle("menu-open");
+  if (act === "close") closeAll();
+  if (act === "panel") { const same = S.panel === v && !window.HOME_PANEL; closeAll(); S.panel = same ? null : v; }
+  if (act === "sel") { S.sel = +v; S.panel = "trace"; }
+  if (act === "new" || act === "conv") {
+    if (S.busy) stop();
+    closeAll(); S.used = 0; S.ctx = 1900;
+    if (act === "new") { S.conv = -1; S.title = "New chat"; S.turns = []; }
+    else { S.conv = +v; S.title = CONVS[v][0]; S.turns = [{ user: +v ? S.title : "Find Hebrew keywords for a plumber and group them by intent", steps: +v ? [] : STEPS, answer: +v ? "<p>Sample conversation. The first one in the list has full content.</p>" : ANSWER }]; if (!+v) { S.used = 4; S.ctx = 8240; } }
+  }
+  render();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeAll(); render(); }
+  if (e.target.matches("textarea") && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+render();
+</script>
+<div class="toast" role="status"></div>
+</body>
+</html>

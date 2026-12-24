@@ -58,6 +58,22 @@ if not (WORKSPACE / ".git").exists():
     _run_git("symbolic-ref", "HEAD", "refs/heads/main")
 
 
+def _ignore_node_modules() -> None:
+    """Keep npm packages out of git_commit, which stages everything.
+
+    Uses the repo's local exclude file, so no .gitignore appears in the workspace.
+    """
+    exclude = WORKSPACE / ".git" / "info" / "exclude"
+    current = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+    if "node_modules/" not in current.splitlines():
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        separator = "" if not current or current.endswith("\n") else "\n"
+        exclude.write_text(f"{current}{separator}node_modules/\n", encoding="utf-8")
+
+
+_ignore_node_modules()
+
+
 @tool
 def git_status() -> str:
     """Show the current working-tree status — modified, staged, and untracked files."""

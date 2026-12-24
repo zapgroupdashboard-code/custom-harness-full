@@ -52,7 +52,7 @@ GIT_TIMEOUT: int = 10
 # each chain segment). Empty = permissive.
 ALLOW_LIST: set[str] = {
     # Language interpreters and package managers
-    "python", "python3", "pip", "pip3",
+    "python", "python3", "pip", "pip3", "node", "npm",
     # Basic file inspection
     "ls", "cat", "wc", "grep", "find", "head", "tail",
     # Network tools (the agent may want to probe the URL first)

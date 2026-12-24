@@ -9,21 +9,24 @@ import {
   getSettings,
   listConversations,
   listWorkspaceFiles,
+  putSettings,
   renameConversation,
   streamMessage,
 } from "./api";
 import { useAuth } from "./auth";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
-import { FilesPanel } from "./components/FilesPanel";
 import { LoginPage } from "./components/LoginPage";
-import { MemoryPanel } from "./components/MemoryPanel";
+import { ModelSelect } from "./components/ModelSelect";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { SkillsPanel } from "./components/SkillsPanel";
 import { Sidebar } from "./components/Sidebar";
-import { StatusBar } from "./components/StatusBar";
+import { StatusBar, TurnNotice } from "./components/StatusBar";
+import { WorkspacePanel } from "./components/WorkspacePanel";
 import { timelineFromDetail } from "./timeline";
 import type { StreamEvent, TimelineItem } from "./types";
+
+const headerButton =
+  "rounded-lg px-2.5 py-1.5 text-sm whitespace-nowrap text-muted enabled:hover:bg-raised enabled:hover:text-paper disabled:opacity-40";
 
 export default function App() {
   const { username, loading, logout } = useAuth();
@@ -42,9 +45,9 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [filesOpen, setFilesOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
-  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const conversationsQuery = useQuery({
     queryKey: ["conversations"],
@@ -86,6 +89,19 @@ export default function App() {
       setNotice(null);
       setError(null);
     },
+  });
+
+  // The model is a user setting, so it applies to every chat from the next message on.
+  const modelMutation = useMutation({
+    mutationFn: async (model: string) => {
+      const current = await getSettings();
+      return putSettings({ ...current, model });
+    },
+    onSuccess: (next) => {
+      setError(null);
+      queryClient.setQueryData(["settings"], next);
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Could not change the model"),
   });
 
   if (loading) {
@@ -202,7 +218,8 @@ export default function App() {
   }
 
   async function handleEnd() {
-    if (!activeId) return;
+    if (!activeId || ending) return;
+    setEnding(true);
     try {
       const result = await endConversation(activeId);
       setNotice(result.message);
@@ -210,6 +227,8 @@ export default function App() {
       await queryClient.invalidateQueries({ queryKey: ["conversation", activeId] });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not end session");
+    } finally {
+      setEnding(false);
     }
   }
 
@@ -219,8 +238,16 @@ export default function App() {
         conversations={conversationsQuery.data ?? []}
         activeId={activeId}
         username={username}
-        onNew={() => createMutation.mutate()}
-        onOpen={openConversation}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onNew={() => {
+          setMenuOpen(false);
+          createMutation.mutate();
+        }}
+        onOpen={(id) => {
+          setMenuOpen(false);
+          void openConversation(id);
+        }}
         onRename={async (id, title) => {
           await renameConversation(id, title);
           await queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -234,85 +261,82 @@ export default function App() {
           await queryClient.invalidateQueries({ queryKey: ["conversations"] });
         }}
         onLogout={() => logout()}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => {
+          setMenuOpen(false);
+          setSettingsOpen(true);
+        }}
       />
       <main className="flex min-w-0 flex-1 flex-col bg-ink">
-        <header className="flex items-center justify-between border-b border-line px-6 py-3">
-          <div>
-            <div className="text-sm font-medium">
-              {conversationQuery.data?.title ?? "New chat"}
-            </div>
-            <div className="font-mono text-[11px] text-muted">
-              {conversationQuery.data?.model ?? settingsQuery.data?.model ?? ""}
-            </div>
+        <header className="flex flex-wrap items-center gap-1 px-3 py-3 md:px-5">
+          <button onClick={() => setMenuOpen(true)} className={`${headerButton} md:hidden`}>
+            Chats
+          </button>
+          <div className="min-w-0 flex-1 basis-40">
+            <h1 className="truncate text-[15px] font-medium">
+              <bdi>{conversationQuery.data?.title ?? "New chat"}</bdi>
+            </h1>
+            {settingsQuery.data && (
+              <ModelSelect
+                className="-ml-1 max-w-full cursor-pointer truncate rounded bg-transparent py-0.5 pr-1 text-xs text-muted hover:text-paper"
+                value={settingsQuery.data.model}
+                disabled={modelMutation.isPending}
+                onChange={(model) => modelMutation.mutate(model)}
+              />
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setMemoryOpen(true)}
-              className="rounded-lg border border-line px-3 py-1.5 text-sm text-paper"
-            >
-              Plan
-            </button>
-            <button
-              onClick={() => setSkillsOpen(true)}
-              className="rounded-lg border border-line px-3 py-1.5 text-sm text-paper"
-            >
-              Skills
-            </button>
+          <div className="flex items-center gap-1">
             <button
               onClick={() => {
-                setFilesOpen(true);
+                setWorkspaceOpen(true);
                 void queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
               }}
-              className="rounded-lg border border-line px-3 py-1.5 text-sm text-paper"
+              className={headerButton}
             >
-              Files
+              Workspace
             </button>
             <button
               onClick={handleEnd}
-              disabled={!activeId || running}
-              className="rounded-lg border border-line px-3 py-1.5 text-sm text-paper disabled:opacity-40"
+              disabled={!activeId || running || ending}
+              className={headerButton}
             >
-              End session
+              {ending ? "Ending…" : "End session"}
             </button>
           </div>
         </header>
         <ChatView items={items} thinking={running} runningTool={runningTool} />
-        <StatusBar
-          stepsUsed={stepsUsed}
-          stepBudget={settingsQuery.data?.step_budget ?? 25}
-          budgetHit={budgetHit}
-          error={error}
-          notice={notice}
-          thinking={running}
-          runningTool={runningTool}
-          contextTokens={
-            liveContext?.tokens ?? conversationQuery.data?.context_tokens ?? 0
-          }
-          contextLimit={
-            conversationQuery.data?.context_limit ??
-            settingsQuery.data?.context_limit ??
-            60_000
-          }
-          contextEstimated={
-            liveContext?.estimated ?? conversationQuery.data?.context_estimated ?? true
-          }
-        />
-        <Composer disabled={running} onSend={handleSend} onStop={handleStop} />
+        <div className="shrink-0 overflow-hidden px-3 pb-4 [scrollbar-gutter:stable] md:px-5">
+          <div className="mx-auto max-w-[1100px]">
+            <TurnNotice budgetHit={budgetHit} error={error} notice={notice} thinking={running} />
+            <Composer disabled={running} onSend={handleSend} onStop={handleStop} />
+            <StatusBar
+              stepsUsed={stepsUsed}
+              stepBudget={settingsQuery.data?.step_budget ?? 25}
+              contextTokens={
+                liveContext?.tokens ?? conversationQuery.data?.context_tokens ?? 0
+              }
+              contextLimit={
+                conversationQuery.data?.context_limit ??
+                settingsQuery.data?.context_limit ??
+                60_000
+              }
+              contextEstimated={
+                liveContext?.estimated ?? conversationQuery.data?.context_estimated ?? true
+              }
+            />
+          </div>
+        </div>
       </main>
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <FilesPanel
-        open={filesOpen}
+      <WorkspacePanel
+        open={workspaceOpen}
         files={filesQuery.data ?? []}
-        loading={filesQuery.isLoading}
-        error={filesQuery.error instanceof Error ? filesQuery.error.message : null}
-        onClose={() => setFilesOpen(false)}
-        onChanged={() => {
+        filesLoading={filesQuery.isLoading}
+        filesError={filesQuery.error instanceof Error ? filesQuery.error.message : null}
+        onClose={() => setWorkspaceOpen(false)}
+        onFilesChanged={() => {
           void queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
         }}
       />
-      <MemoryPanel open={memoryOpen} onClose={() => setMemoryOpen(false)} />
-      <SkillsPanel open={skillsOpen} onClose={() => setSkillsOpen(false)} />
     </div>
   );
 }

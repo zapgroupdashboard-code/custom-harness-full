@@ -40,6 +40,14 @@ export type Settings = {
   context_limit: number;
 };
 
+export type ModelOption = {
+  id: string;
+  name: string;
+  provider: string;
+  description: string;
+  cost: string;
+};
+
 export type WorkspaceFile = {
   path: string;
   size: number;

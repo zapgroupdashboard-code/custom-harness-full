@@ -10,6 +10,16 @@ function writtenPath(card: ToolCardState): string | null {
   return path;
 }
 
+/** The first text argument, shown in the collapsed row to say what the call was about. */
+function summary(card: ToolCardState): string {
+  const first = Object.values(card.args).find((value) => typeof value === "string");
+  return typeof first === "string" ? first : "";
+}
+
+function formatDuration(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
 export function ToolCallCard({ card }: { card: ToolCardState }) {
   const [open, setOpen] = useState(true);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -24,54 +34,58 @@ export function ToolCallCard({ card }: { card: ToolCardState }) {
       setDownloadError(err instanceof Error ? err.message : "Download failed");
     }
   }
+
   return (
-    <div className="flex justify-start">
-      <div className="flex w-full max-w-[80%] flex-col items-start">
-        <span className="mb-1 px-1 font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-          tool:{card.name}
-        </span>
-        <div className="w-full rounded-xl border border-line bg-raised">
+    <div>
+      <div className="flex items-center hover:bg-raised">
+        <button
+          type="button"
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-baseline gap-3 px-4 py-2.5 text-left text-sm"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span className="min-w-24 shrink-0 font-mono text-[13px] text-copper">{card.name}</span>
+          <span className="min-w-0 flex-1 truncate">
+            <bdi>{summary(card)}</bdi>
+          </span>
+          <span className="shrink-0 text-[13px] text-muted">
+            {card.running ? (
+              <>
+                <span className="spinner mr-2" />
+                Running
+              </>
+            ) : (
+              formatDuration(card.duration_ms ?? 0)
+            )}
+          </span>
+        </button>
+        {filePath && (
           <button
-            className="flex w-full items-center justify-between px-3 py-2 text-left"
-            onClick={() => setOpen((value) => !value)}
+            type="button"
+            onClick={onDownload}
+            aria-label={`Download ${filePath}`}
+            className="mr-2 shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-medium text-copper hover:bg-line"
           >
-            <span className="font-mono text-sm text-copper">{card.name}</span>
-            <span className="font-mono text-[11px] text-muted">
-              {card.running ? "running…" : `${card.duration_ms ?? 0} ms`}
-            </span>
+            Download
           </button>
-          {open && (
-            <div className="border-t border-line px-3 py-2">
-              <pre className="overflow-x-auto font-mono text-xs text-muted">
-                {JSON.stringify(card.args, null, 2)}
-              </pre>
-              {card.running ? (
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink">
-                  <div className="h-full w-1/3 animate-pulse rounded-full bg-copper" />
-                </div>
-              ) : (
-                <>
-                  <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs text-paper">
-                    {card.result}
-                  </pre>
-                  {filePath && (
-                    <button
-                      type="button"
-                      onClick={onDownload}
-                      className="mt-2 rounded-lg bg-copper px-3 py-1.5 text-sm font-medium text-ink"
-                    >
-                      Download {filePath}
-                    </button>
-                  )}
-                  {downloadError && (
-                    <p className="mt-2 text-xs text-danger">{downloadError}</p>
-                  )}
-                </>
-              )}
-            </div>
+        )}
+      </div>
+      {downloadError && <p className="px-4 pb-2 text-xs text-danger">{downloadError}</p>}
+      {open && (
+        <div className="space-y-3 px-4 pt-1 pb-4">
+          <pre className="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs text-muted [overflow-wrap:anywhere]">
+            {JSON.stringify(card.args, null, 2)}
+          </pre>
+          {!card.running && (
+            <pre
+              dir="auto"
+              className="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs text-paper [overflow-wrap:anywhere]"
+            >
+              {card.result}
+            </pre>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

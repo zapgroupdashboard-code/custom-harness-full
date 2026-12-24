@@ -15,6 +15,8 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("backend.harness.db.engine.DB_PATH", str(db_path))
     # TestClient talks HTTP, so a Secure cookie would be stored and never sent.
     monkeypatch.setattr("backend.auth.COOKIE_SECURE", False)
+    # App startup removes leftover sandboxes, which would delete a running app's too.
+    monkeypatch.setattr("backend.app.cleanup_orphans", lambda: None)
 
     from backend.harness.db import engine as engine_mod
 

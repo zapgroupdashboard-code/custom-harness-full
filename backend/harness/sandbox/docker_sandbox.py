@@ -7,7 +7,8 @@ bash tool stays Docker-unaware.
 
 import uuid
 import docker
-from docker.errors import DockerException, NotFound
+from docker.errors import APIError, DockerException, NotFound
+from docker.types import Mount
 
 from backend.harness.tools.filesystem import WORKSPACE
 from backend.harness.config import (
@@ -76,6 +77,16 @@ class Sandbox:
                     "mode": "rw",
                 },
             },
+            # npm installs into the workspace, which is shared with the host.
+            # A private volume over node_modules keeps the packages in the
+            # sandbox; it is deleted together with the container (v=True below).
+            mounts=[
+                Mount(
+                    target=f"{SANDBOX_WORKSPACE_PATH}/node_modules",
+                    source=None,
+                    type="volume",
+                ),
+            ],
         )
 
         # Step 3: wait for the container to reach the "running" state. Docker
@@ -125,10 +136,14 @@ class Sandbox:
             pass
 
         try:
-            self._container.remove(force=True)
+            self._container.remove(force=True, v=True)
         except NotFound:
             # Already gone somehow. Fine.
             pass
+        except APIError as error:
+            # 409: another request is already removing it, e.g. a double click.
+            if error.status_code != 409:
+                raise
 
         self._container = None
 
@@ -146,7 +161,7 @@ class Sandbox:
 
         for orphan in orphans:
             try:
-                orphan.remove(force=True)
+                orphan.remove(force=True, v=True)
             except DockerException:
                 # A concurrent process might be cleaning it up; ignore.
                 pass

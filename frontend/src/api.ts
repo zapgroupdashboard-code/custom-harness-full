@@ -3,6 +3,7 @@
 import type {
   Conversation,
   ConversationDetail,
+  ModelOption,
   Settings,
   Skill,
   StreamEvent,
@@ -205,6 +206,11 @@ export function updateSkill(
 }
 
 // --- Settings ---
+
+/** Models that can be picked, from backend/harness/models.py. */
+export function listModels() {
+  return sendToApi<ModelOption[]>("/api/models");
+}
 
 export function getSettings() {
   return sendToApi<Settings>("/api/settings");

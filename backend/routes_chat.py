@@ -21,6 +21,7 @@ from backend.runtime import (
     peek_live_session,
     request_cancel,
 )
+from backend.harness.models import MODELS
 from backend.schemas import (
     ConversationCreate,
     ConversationDetail,
@@ -38,6 +39,7 @@ from backend.schemas import (
     WorkspaceFileOut,
     WorkspacePreviewOut,
     WorkspaceUploadRequest,
+    ModelOut,
 )
 from backend.harness.config import (
     COMPACTION_THRESHOLD,
@@ -271,17 +273,22 @@ def end_conversation(
     return EndSessionOut(status="ended", message=message)
 
 
+# Workspace folders left out of the Files list.
+HIDDEN_FOLDERS = {".git", "node_modules"}
+
+
 @router.get("/workspace/files", response_model=list[WorkspaceFileOut])
 def list_workspace_files(user: User = Depends(get_current_user)) -> list[WorkspaceFileOut]:
     files: list[WorkspaceFileOut] = []
-    for item in sorted(WORKSPACE.rglob("*")):
-        if not item.is_file():
-            continue
-        relative = item.relative_to(WORKSPACE)
-        if ".git" in relative.parts:
-            continue
-        files.append(WorkspaceFileOut(path=relative.as_posix(), size=item.stat().st_size))
-    return files
+    for folder, subfolders, names in os.walk(WORKSPACE):
+        # Skip these while walking: npm can put thousands of files in node_modules.
+        subfolders[:] = [name for name in subfolders if name not in HIDDEN_FOLDERS]
+        for name in names:
+            item = Path(folder) / name
+            if item.is_file():
+                relative = item.relative_to(WORKSPACE)
+                files.append(WorkspaceFileOut(path=relative.as_posix(), size=item.stat().st_size))
+    return sorted(files, key=lambda file: file.path)
 
 
 @router.get("/workspace/download")
@@ -413,6 +420,11 @@ def update_workspace_skill(
     return _skill_out(skill_name)
 
 
+@router.get("/models", response_model=list[ModelOut])
+def list_models(user: User = Depends(get_current_user)) -> list[ModelOut]:
+    return [ModelOut(id=model_id, **info) for model_id, info in MODELS.items()]
+
+
 @router.get("/settings", response_model=SettingsOut)
 def get_settings(user: User = Depends(get_current_user)) -> SettingsOut:
     settings = repo.get_settings(user.id)
@@ -427,5 +439,9 @@ def get_settings(user: User = Depends(get_current_user)) -> SettingsOut:
 def put_settings(
     payload: SettingsUpdate, user: User = Depends(get_current_user)
 ) -> SettingsOut:
+    # A saved model that has since left the list stays usable until it is changed.
+    current = repo.get_settings(user.id)["model"]
+    if payload.model not in MODELS and payload.model != current:
+        raise HTTPException(status_code=400, detail="Unknown model. Pick one from the list.")
     settings = repo.put_settings(user.id, payload.model, payload.step_budget)
     return SettingsOut(**settings, context_limit=COMPACTION_THRESHOLD)

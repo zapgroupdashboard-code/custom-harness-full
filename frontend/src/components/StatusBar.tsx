@@ -1,26 +1,46 @@
-function formatTokens(value: number): string {
-  return value.toLocaleString();
-}
-
-export function StatusBar({
-  stepsUsed,
-  stepBudget,
+/** Errors, notices and budget warnings, shown above the composer. */
+export function TurnNotice({
   budgetHit,
   error,
   notice,
   thinking,
-  runningTool,
+}: {
+  budgetHit: boolean;
+  error: string | null;
+  notice: string | null;
+  thinking: boolean;
+}) {
+  const showBudget = !thinking && budgetHit;
+  const showNotice = !error && !thinking && notice;
+  if (!error && !showBudget && !showNotice) return null;
+
+  return (
+    <div className="mb-3 max-h-32 space-y-1 overflow-y-auto px-4 text-sm">
+      {showBudget && <p className="text-copper">Step budget reached</p>}
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      {showNotice && (
+        <p role="status" className="text-muted">
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Context and step usage, shown under the composer. */
+export function StatusBar({
+  stepsUsed,
+  stepBudget,
   contextTokens,
   contextLimit,
   contextEstimated,
 }: {
   stepsUsed: number;
   stepBudget: number;
-  budgetHit: boolean;
-  error: string | null;
-  notice: string | null;
-  thinking: boolean;
-  runningTool: string | null;
   contextTokens: number;
   contextLimit: number;
   contextEstimated: boolean;
@@ -31,36 +51,23 @@ export function StatusBar({
   const hot = ratio >= 0.8;
 
   return (
-    <div className="border-t border-line px-4 py-2 font-mono text-[11px] text-muted">
-      <div className="flex items-center gap-3">
-        <span className={hot ? "text-copper" : undefined}>
-          context {contextEstimated ? "~" : ""}
-          {formatTokens(contextTokens)} / {formatTokens(contextLimit)} tokens
-        </span>
-        <div
-          className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-line"
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 pt-2.5 text-xs text-muted tabular-nums">
+      <span className={`flex items-center gap-2 ${hot ? "text-copper" : ""}`}>
+        <span
+          className="h-1 w-16 overflow-hidden rounded-full bg-line"
           title={`${percent}% of context budget`}
         >
-          <div
-            className={`h-full rounded-full ${hot ? "bg-danger" : "bg-copper"}`}
+          <span
+            className={`block h-full rounded-full ${hot ? "bg-danger" : "bg-copper"}`}
             style={{ width: `${Math.max(percent, contextTokens > 0 ? 2 : 0)}%` }}
           />
-        </div>
-        <span>{percent}%</span>
-      </div>
-      <div className="mt-1 flex items-center justify-between">
-        <span>
-          steps {stepsUsed} / {stepBudget}
         </span>
-        {thinking && (
-          <span className="text-copper">
-            {runningTool ? `Running tool:${runningTool}` : "Agent is thinking…"}
-          </span>
-        )}
-        {!thinking && budgetHit && <span className="text-copper">Step budget reached</span>}
-        {error && <span className="text-danger">{error}</span>}
-        {!error && !thinking && notice && <span>{notice}</span>}
-      </div>
+        {contextEstimated ? "~" : ""}
+        {contextTokens.toLocaleString()} / {contextLimit.toLocaleString()} context ({percent}%)
+      </span>
+      <span>
+        {stepsUsed} / {stepBudget} steps
+      </span>
     </div>
   );
 }

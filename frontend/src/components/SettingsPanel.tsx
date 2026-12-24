@@ -1,6 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { getSettings, putSettings } from "../api";
 import type { Settings } from "../types";
+import { ModelSelect, useModels } from "./ModelSelect";
+import { SidePanel } from "./SidePanel";
 
 export function SettingsPanel({
   open,
@@ -9,6 +12,8 @@ export function SettingsPanel({
   open: boolean;
   onClose: () => void;
 }) {
+  const queryClient = useQueryClient();
+  const models = useModels();
   const [settings, setSettings] = useState<Settings>({
     model: "",
     step_budget: 25,
@@ -26,6 +31,8 @@ export function SettingsPanel({
 
   if (!open) return null;
 
+  const selected = models.find((model) => model.id === settings.model);
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -33,6 +40,8 @@ export function SettingsPanel({
     try {
       const next = await putSettings(settings);
       setSettings(next);
+      // Update the model and step budget shown in the chat.
+      queryClient.setQueryData(["settings"], next);
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save settings");
@@ -40,20 +49,21 @@ export function SettingsPanel({
   }
 
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center bg-ink/70 p-4">
-      <form
-        onSubmit={onSubmit}
-        className="w-full max-w-md rounded-2xl border border-line bg-panel p-6"
-      >
-        <h2 className="text-lg font-semibold">Settings</h2>
+    <SidePanel open title="Settings" onClose={onClose}>
+      <form onSubmit={onSubmit}>
         <label className="mt-4 block text-sm text-muted">
           Model
-          <input
+          <ModelSelect
             className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-paper outline-none focus:border-copper"
             value={settings.model}
-            onChange={(event) => setSettings({ ...settings, model: event.target.value })}
+            onChange={(model) => setSettings({ ...settings, model })}
           />
         </label>
+        {selected && (
+          <p className="mt-2 text-sm text-muted">
+            {selected.description} Cost: {selected.cost}.
+          </p>
+        )}
         <label className="mt-4 block text-sm text-muted">
           Step budget
           <input
@@ -69,15 +79,13 @@ export function SettingsPanel({
         </label>
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         {saved && <p className="mt-3 text-sm text-ok">Saved.</p>}
-        <div className="mt-6 flex justify-end gap-3">
-          <button type="button" className="text-sm text-muted" onClick={onClose}>
-            Close
-          </button>
-          <button type="submit" className="rounded-lg bg-copper px-3 py-2 text-sm font-medium text-ink">
-            Save
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="mt-6 rounded-lg bg-copper px-4 py-2 text-sm font-medium text-ink"
+        >
+          Save
+        </button>
       </form>
-    </div>
+    </SidePanel>
   );
 }
