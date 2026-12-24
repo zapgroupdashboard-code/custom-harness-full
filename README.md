@@ -125,13 +125,15 @@ Variables and headers are stored unencrypted in `data/harness.db`. The app shows
 
 ## Sessions
 
-Each chat gets its own sandbox and browser when you send a message. They close, when the agent is not working, if:
+Each chat gets its own sandbox, which starts when the agent first runs a command or uses the browser. Chatting, files, git, skills, memory and images work without it, so they also work while Docker is off.
+
+Sandboxes close, when the agent is not working, if:
 
 - you have no page open for about 2 minutes (closed the tab, or logged out),
-- the chat had no message for 30 minutes,
+- the chat had no message for 5 minutes,
 - you click **End session**, delete the chat, or the backend restarts.
 
-The chat stays. The next message starts a new sandbox, without the old one's open page, cookies and installed packages.
+The chat stays. The next command starts a new sandbox, without the old one's open page, cookies and installed packages.
 
 If you close the page while the agent is working, it finishes and saves the reply first. The times are in `backend/harness/config.py`.
 

@@ -93,7 +93,6 @@ def test_failures_are_reported(api) -> None:
 def test_agent_uses_the_model_from_settings(client, api, monkeypatch) -> None:  # noqa: F811
     for name in ("_sessions", "_locks", "_last_used", "_owners", "_last_presence"):
         monkeypatch.setattr(runtime, name, {})
-    monkeypatch.setattr(AgentSession, "ensure_sandbox", lambda self: None)
     call = Obj(id="1", type="function", function=Obj(name="generate_image", arguments='{"prompt": "x"}'))
     replies = [Obj(content="", tool_calls=[call], role="assistant"), Obj(content="done", tool_calls=None)]
     model = Obj(send=lambda **_: Obj(choices=[Obj(message=replies.pop(0))], usage=None))

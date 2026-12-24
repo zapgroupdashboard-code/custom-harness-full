@@ -6,7 +6,7 @@ from contextvars import ContextVar
 
 from backend.harness.tools.registry import tool
 from backend.harness.config import ALLOW_LIST, DENY_LIST
-from backend.harness.sandbox import Sandbox
+from backend.harness.sandbox import Sandbox, SandboxUnavailable
 
 
 # Per-session sandbox. AgentSession.send() sets this before dispatching
@@ -180,7 +180,11 @@ def bash(command: str) -> str:
         )
 
     # Step 3: ask the sandbox to execute. It returns (exit_code, stdout, stderr).
-    exit_code, stdout, stderr = sandbox.execute(command)
+    # The first command of a chat also starts the container.
+    try:
+        exit_code, stdout, stderr = sandbox.execute(command)
+    except SandboxUnavailable as e:
+        return f"[bash error] {e}"
 
     # Step 4: combine output. Same _combine_output helper as before.
     output = _combine_output(stdout, stderr) or "(no output)"

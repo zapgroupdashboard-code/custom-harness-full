@@ -27,7 +27,6 @@ from backend.harness.ralph import (
     should_fire as ralph_should_fire,
 )
 from backend.harness.sandbox import Sandbox
-from backend.harness.tools.bash import set_sandbox
 from backend.harness.tools.registry import _format_tool_call
 
 
@@ -76,21 +75,19 @@ def _run_ralph(session: AgentSession, conversation_id: str, goal: str, continuat
 def run() -> None:
     """Run the agent's conversation loop until the user quits."""
     init_db()
-    Sandbox.cleanup_orphans()
-
-    sandbox = Sandbox()
-    sandbox.start()
-    set_sandbox(sandbox)
+    try:
+        Sandbox.cleanup_orphans()
+    except Exception:
+        # Docker is off. Only commands and the browser need it, and they say so.
+        pass
 
     user = repo.get_or_create_cli_user()
     conversation = repo.create_conversation(user_id=user.id, model=MODEL)
     session = AgentSession(
-        sandbox=sandbox,
+        sandbox=None,
         client=client,
         conversation_id=conversation.id,
-        start_sandbox=False,
     )
-    session._sandbox_started = True
 
     try:
         plan_content = load_plan_for_injection()
@@ -176,9 +173,7 @@ def run() -> None:
                 _persist_turn(conversation.id, session)
 
     finally:
-        print("Stopping sandbox...")
-        sandbox.stop()
-        print("Sandbox stopped.")
+        session.stop_sandbox()
 
 
 if __name__ == "__main__":

@@ -29,7 +29,8 @@ def _run_git(*args: str) -> str:
         ["git", *args],
         cwd=WORKSPACE,
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # git writes UTF-8; Windows would guess another encoding
+        errors="replace",
         timeout=GIT_TIMEOUT,
         check=False,  # Don't raise on non-zero exit; the model handles errors.
     )

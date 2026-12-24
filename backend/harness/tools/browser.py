@@ -7,6 +7,7 @@ The browser lives in the sandbox. These functions only pass a request to
 import json
 import shlex
 
+from backend.harness.sandbox import SandboxUnavailable
 from backend.harness.tools.bash import get_sandbox
 from backend.harness.tools.registry import tool
 
@@ -16,7 +17,10 @@ def _browser(**request) -> str:
     if sandbox is None:
         return "[browser error] Sandbox not initialized."
     command = f"python /opt/harness/browser.py {shlex.quote(json.dumps(request))}"
-    exit_code, stdout, stderr = sandbox.execute(command)
+    try:
+        exit_code, stdout, stderr = sandbox.execute(command)
+    except SandboxUnavailable as e:
+        return f"[browser error] {e}"
     if exit_code == 124:
         return "[browser error] The page took too long to respond."
     if exit_code != 0:

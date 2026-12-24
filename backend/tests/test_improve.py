@@ -100,7 +100,6 @@ def test_refused_calls_change_nothing(workspace) -> None:
 
 
 def test_reminder_only_after_the_agent_has_worked(workspace, monkeypatch) -> None:
-    monkeypatch.setattr(AgentSession, "ensure_sandbox", lambda self: None)
     reply = Obj(choices=[Obj(message=Obj(content="ok", tool_calls=None))], usage=None)
     session = AgentSession(None, Obj(chat=Obj(send=lambda **_: reply)))
     reminder = {"role": "system", "content": improve.build_praise_reminder()}
@@ -110,3 +109,9 @@ def test_reminder_only_after_the_agent_has_worked(workspace, monkeypatch) -> Non
     assert reminder not in session.messages
     list(session.send("great!"))
     assert session.messages.count(reminder) == 1
+
+
+def test_hebrew_text_is_saved_and_committed(workspace) -> None:
+    result = _call(improvement="כותרת קצרה 🎯", description="כותרות", reason="אהב את הסגנון 🎯")
+    assert result == "[self_improve] Created skills/titles/SKILL.md."
+    assert "אהב את הסגנון 🎯" in git._run_git("log", "--format=%s")

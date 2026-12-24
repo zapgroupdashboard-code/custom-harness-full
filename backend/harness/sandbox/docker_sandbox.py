@@ -5,6 +5,7 @@ The bash tool asks the sandbox to run things; the sandbox knows Docker; the
 bash tool stays Docker-unaware.
 """
 
+import threading
 import uuid
 import docker
 from docker.errors import APIError, DockerException, NotFound
@@ -20,15 +21,19 @@ from backend.harness.config import (
 )
 
 
+class SandboxUnavailable(RuntimeError):
+    """The sandbox cannot run commands. The message is meant for the agent."""
+
+
 class Sandbox:
     """Owns a Docker container for the agent's session.
 
     Lifecycle:
-    - start() — clean up orphans from prior sessions, create and start a
-      fresh container, bind-mount the workspace.
     - execute(command) — run a shell command inside the container, return
-      the combined output plus exit code.
-    - stop() — stop and remove the container.
+      the combined output plus exit code. The first call starts the container.
+    - start() — create and start the container now. Usually not needed.
+    - stop() — stop and remove the container, if there is one. Final: a
+      stopped sandbox does not start again.
 
     Use as a context manager where possible so teardown is guaranteed:
 
@@ -41,19 +46,37 @@ class Sandbox:
     """
 
     def __init__(self) -> None:
-        # Step 1: connect to the Docker daemon. This raises DockerException
-        # if the daemon isn't reachable (Docker Desktop not running, etc.).
-        self._client = docker.from_env()
-
-        # Step 2: give this container a unique name using our prefix.
-        # The prefix lets us identify and clean up orphans; the UUID
-        # suffix keeps each new container's name unique.
-        self._container_name = f"{SANDBOX_CONTAINER_PREFIX}{uuid.uuid4().hex[:8]}"
-
-        # Step 3: the container handle is set by start(); None until then.
-        self._container = None
+        # Nothing touches Docker here, so a chat works while Docker is off.
+        self._container = None  # set by start()
+        self._closed = False
+        self._lock = threading.Lock()  # stop() can come from another thread
 
     def start(self) -> None:
+        """Start the container, unless it is already there.
+
+        Raises SandboxUnavailable if that is not possible. The next call tries
+        again, so the user can start Docker and carry on in the same chat.
+        """
+        with self._lock:
+            if self._closed:
+                raise SandboxUnavailable("This chat's sandbox was closed.")
+            if self._container is not None:
+                return
+            try:
+                client = docker.from_env()
+            except DockerException as e:
+                raise SandboxUnavailable(
+                    "Docker is not running, so commands and the browser are not "
+                    "available. The file, git and other tools still work. If the "
+                    "task needs a command, ask the user to start Docker."
+                ) from e
+            try:
+                self._create_container(client)
+            except Exception as e:
+                self._remove_container()
+                raise SandboxUnavailable(f"The sandbox could not start: {e}") from e
+
+    def _create_container(self, client) -> None:
         """Create and start a fresh container with the workspace bind-mounted.
 
         Orphan cleanup is a separate call (`cleanup_orphans`) that should
@@ -64,9 +87,10 @@ class Sandbox:
         # detach=True runs it in the background; without this the call would
         # block. tty=True keeps the container alive after startup (otherwise
         # a container with no active process exits immediately).
-        self._container = self._client.containers.run(
+        self._container = client.containers.run(
             image=SANDBOX_IMAGE,
-            name=self._container_name,
+            # The prefix lets cleanup_orphans() find leftovers after a crash.
+            name=f"{SANDBOX_CONTAINER_PREFIX}{uuid.uuid4().hex[:8]}",
             command="sleep infinity",  # keeps the container running
             detach=True,
             tty=True,
@@ -102,8 +126,7 @@ class Sandbox:
         Returns (exit_code, stdout, stderr). Times out if the command runs
         longer than BASH_TIMEOUT seconds.
         """
-        if self._container is None:
-            raise RuntimeError("Sandbox.execute() called before start()")
+        self.start()
 
         # Wrap the command in `timeout N bash -c "..."` so the container's
         # own `timeout` utility handles it — that way the container itself
@@ -127,7 +150,12 @@ class Sandbox:
         return exit_code, stdout, stderr
 
     def stop(self) -> None:
-        """Stop and remove the container."""
+        """Stop and remove the container, if one was started."""
+        with self._lock:
+            self._closed = True
+            self._remove_container()
+
+    def _remove_container(self) -> None:
         if self._container is None:
             return  # never started, nothing to clean up
 

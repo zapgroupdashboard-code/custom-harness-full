@@ -47,7 +47,6 @@ class FakeModel:
 @pytest.fixture()
 def plan(tmp_path, monkeypatch):
     monkeypatch.setattr(planing, "WORKSPACE", tmp_path)
-    monkeypatch.setattr(AgentSession, "ensure_sandbox", lambda self: None)
     for name in ("_sessions", "_locks", "_last_used", "_owners", "_last_presence"):
         monkeypatch.setattr(runtime, name, {})
     path = tmp_path / "plan.md"

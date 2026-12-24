@@ -165,7 +165,6 @@ class AgentSession:
         image_model: str | None = None,
         step_budget: int | None = None,
         conversation_id: str | None = None,
-        start_sandbox: bool = False,
         mcp: UserMcpTools | None = None,
     ):
         self.sandbox = sandbox
@@ -178,7 +177,6 @@ class AgentSession:
         self.compactor = Compactor(client)
         self.turns_since_reminder = 0
         self.last_substantive_input: str | None = _last_request(history or [])
-        self._sandbox_started = False
         self._cancel = threading.Event()
 
         bootstrap = build_initial_messages()
@@ -187,8 +185,6 @@ class AgentSession:
         self._archived, current = split_at_restart(serialize_messages(history or []))
         self._messages = bootstrap + current
 
-        if start_sandbox:
-            self.ensure_sandbox()
 
     @property
     def messages(self) -> list[dict]:
@@ -268,19 +264,16 @@ class AgentSession:
             extra={"estimated": estimated},
         )
 
-    def ensure_sandbox(self) -> Sandbox:
+    def _use_own_sandbox(self) -> None:
+        """Point the tools at this chat's sandbox. Its container starts on first use."""
         if self.sandbox is None:
             self.sandbox = Sandbox()
-        if not self._sandbox_started:
-            self.sandbox.start()
-            self._sandbox_started = True
         set_sandbox(self.sandbox)
-        return self.sandbox
 
     def stop_sandbox(self) -> None:
-        if self.sandbox is not None and self._sandbox_started:
-            self.sandbox.stop()
-            self._sandbox_started = False
+        sandbox, self.sandbox = self.sandbox, None
+        if sandbox is not None:
+            sandbox.stop()
 
     def compact(self) -> Event | None:
         """Run compaction if needed. Returns a compaction event, or None."""
@@ -324,7 +317,7 @@ class AgentSession:
 
         try:
             self._refresh_skills_catalog()
-            self.ensure_sandbox()
+            self._use_own_sandbox()
             problems = self.mcp.prepare() if self.mcp else ""
             if problems:
                 yield Event(type="notice", message=problems, turn_id=turn_id)
@@ -374,7 +367,7 @@ class AgentSession:
         """Run the ReAct loop until a text reply or the step budget is hit."""
         turn_id = turn_id or uuid.uuid4().hex
         step_count = 0
-        self.ensure_sandbox()
+        self._use_own_sandbox()
         set_image_model(self.image_model)
 
         while True:
