@@ -70,6 +70,8 @@ class Sandbox:
             command="sleep infinity",  # keeps the container running
             detach=True,
             tty=True,
+            init=True,  # clears up finished browser processes
+            shm_size="1g",  # Chromium crashes on big pages with the 64 MB default
             working_dir=SANDBOX_WORKSPACE_PATH,
             volumes={
                 str(WORKSPACE): {

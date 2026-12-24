@@ -48,6 +48,16 @@ RUN pip install --no-cache-dir "chromadb>=1.0"
 # Tavily client, for web search from inside the sandbox.
 RUN pip install --no-cache-dir tavily-python
 
+# --- Browser ---
+# Playwright with headless Chromium. Used by the browser_* tools, and free for
+# the agent's own Python scripts. The shared path lets every user find it.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN pip install --no-cache-dir "playwright==1.66.1" \
+ && playwright install --with-deps --only-shell chromium \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home browser
+COPY browser.py /opt/harness/browser.py
+
 # --- Working directory ---
 # When a bash command runs inside the container, it starts here. This is
 # also where the host's workspace bind-mounts (see harness/config.py's

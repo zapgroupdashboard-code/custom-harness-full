@@ -72,7 +72,7 @@ DENY_LIST: set[str] = {
 
 # -- Sandbox configuration --                                             
 # The Docker image used for the containerized bash tool. 
-SANDBOX_IMAGE: str = "agent-harness:0.2"
+SANDBOX_IMAGE: str = "agent-harness:0.3"
 
 # Where the workspace is mounted inside the container. All bash commands
 # see this path as their working directory. Bind-mounted from the host's
@@ -247,6 +247,7 @@ SUBAGENT_DEFAULT_TOOLS: list[str] = [
     "read", "write", "list", "mkdir", "delete",
     "git_status", "git_diff", "git_add", "git_commit", "git_log", "git_checkout",
     "bash",
+    "browser_open", "browser_read", "browser_click", "browser_type",
     "web_search",
     "auto_suggest",
     "questions",

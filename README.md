@@ -67,6 +67,10 @@ All file tools stay inside `backend/workspace`. Paths that escape the workspace 
 | `git_checkout` | Switch branch or commit |
 | `git_branch` | List branches, or create one (does not switch to it) |
 | `bash` | Run a shell command in the Docker sandbox |
+| `browser_open` | Open a web page in Chromium and return its text |
+| `browser_read` | Read the open page again, or only the lines containing some text |
+| `browser_click` | Click a numbered link or button on the page |
+| `browser_type` | Fill a numbered field or pick from a dropdown, optionally pressing Enter |
 | `web_search` | Search the web through Tavily |
 | `auto_suggest` | Google autocomplete suggestions for a keyword |
 | `questions` | Google question suggestions for a keyword, Hebrew or English only |
@@ -89,7 +93,7 @@ The agent can write a script into the workspace and run it:
 1. `write` the file, for example `scrape.py`
 2. `bash` with `python3 scrape.py`
 
-`bash` runs inside Docker image `agent-harness:0.2`, with the workspace mounted at `/workspace`. The image includes Python 3.11, pip, git, curl, and Node 20. Each command starts in `/workspace` and times out after 60 seconds. `cd` does not persist to the next call.
+`bash` runs inside Docker image `agent-harness:0.3`, with the workspace mounted at `/workspace`. The image includes Python 3.11, pip, git, curl, Node 20, and Playwright with Chromium. Each command starts in `/workspace` and times out after 60 seconds. `cd` does not persist to the next call.
 
 The allow-list is the first word of each command segment:
 
@@ -103,9 +107,19 @@ The agent can install packages with `pip install` and `npm install`. Both instal
 
 Git tools run on the host workspace, not inside the sandbox.
 
+## Browser
+
+The `browser_*` tools use headless Chromium inside the sandbox. The page stays open between calls and is lost when the sandbox stops. Only one tab is kept. The agent's own Python scripts can use Playwright too.
+
+The code that drives Chromium is `backend/harness/sandbox/browser.py`. It is copied into the image, so rebuild after changing it, the Dockerfile, or on a new computer:
+
+```bash
+docker build -t agent-harness:0.3 backend/harness/sandbox
+```
+
 ## Web search and recall
 
-`web_search` asks Tavily for a short answer plus sources. It does not open a page in a browser or click through a site. Asking the agent to "go to this URL" still goes through search or `curl`.
+`web_search` asks Tavily for a short answer plus sources. To open a page or click through a site, the agent uses the browser tools.
 
 `auto_suggest` calls Google's suggest endpoint and returns completion strings for a keyword. Optional `lang` sets the suggestion language (`he`, `en`, and so on). It does not return pages or prices.
 

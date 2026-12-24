@@ -9,6 +9,8 @@ from backend.harness.tools import git  # noqa: F401
 
 from backend.harness.tools import bash # noqa: F401
 
+from backend.harness.tools import browser  # noqa: F401
+
 from backend.harness.tools import web_search    # noqa: F401 — imported for side effects
 
 from backend.harness.tools import auto_suggest  # noqa: F401 — imported for side effects
