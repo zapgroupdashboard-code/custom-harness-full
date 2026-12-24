@@ -14,8 +14,8 @@ from pathlib import Path
 
 from backend.routes_auth import router as auth_router
 from backend.routes_chat import router as chat_router
-from backend.runtime import cleanup_orphans, reap_idle_sandboxes, stop_all_sandboxes
-from backend.harness.config import ALLOWED_ORIGINS, SANDBOX_IDLE_TIMEOUT_SEC
+from backend.runtime import cleanup_orphans, stop_all_sandboxes, watch_sessions
+from backend.harness.config import ALLOWED_ORIGINS
 from backend.harness.db.engine import init_db
 from backend.harness.db import repo
 from backend.seed import ensure_default_admin
@@ -30,7 +30,6 @@ async def _hourly_cleanup() -> None:
     while True:
         await asyncio.sleep(3600)
         repo.delete_expired_sessions()
-        reap_idle_sandboxes(SANDBOX_IDLE_TIMEOUT_SEC)
 
 
 @asynccontextmanager
@@ -40,11 +39,12 @@ async def lifespan(_app: FastAPI):
     ensure_default_admin()
     repo.delete_expired_sessions()
     cleanup_orphans()
-    task = asyncio.create_task(_hourly_cleanup())
+    tasks = [asyncio.create_task(_hourly_cleanup()), asyncio.create_task(watch_sessions())]
     try:
         yield
     finally:
-        task.cancel()
+        for task in tasks:
+            task.cancel()
         stop_all_sandboxes()
 
 

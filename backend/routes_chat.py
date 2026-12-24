@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 
@@ -11,16 +10,17 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
-from starlette.concurrency import iterate_in_threadpool
 
-from backend.auth import get_current_user
+from backend.auth import get_current_user, get_presence_user
 from backend.runtime import (
-    conversation_lock,
     drop_live_session,
     get_live_session,
+    is_running,
+    note_presence,
     peek_live_session,
     request_cancel,
 )
+from backend.turns import start_turn
 from backend.harness.models import MODELS
 from backend.schemas import (
     ConversationCreate,
@@ -116,6 +116,13 @@ def health() -> HealthOut:
     )
 
 
+@router.post("/presence")
+def presence(user: User = Depends(get_presence_user)) -> dict:
+    """The open page calls this every few seconds. See close_unused_sessions."""
+    note_presence(user.id)
+    return {"ok": True}
+
+
 @router.get("/conversations", response_model=list[ConversationOut])
 def list_conversations(user: User = Depends(get_current_user)) -> list[ConversationOut]:
     return [_conversation_out(row) for row in repo.list_conversations(user.id)]
@@ -139,15 +146,30 @@ def get_conversation(
     conversation_id: str, user: User = Depends(get_current_user)
 ) -> ConversationDetail:
     conversation = _require_conversation(conversation_id, user)
+    live = peek_live_session(conversation_id)
+    running = is_running(conversation_id)
+    if running and live is not None:
+        # A turn is saved when it ends, so show the unsaved part from memory.
+        stored = live.persistable_messages()
+    else:
+        stored = [
+            {
+                "role": message.role,
+                "content": message.content,
+                "tool_calls": message.tool_calls,
+                "tool_call_id": message.tool_call_id,
+            }
+            for message in conversation.messages
+        ]
     messages = [
         MessageOut(
-            role=message.role,
-            content=message.content or "",
-            tool_calls=message.tool_calls,
-            tool_call_id=message.tool_call_id,
+            role=message["role"],
+            content=message.get("content") or "",
+            tool_calls=message.get("tool_calls"),
+            tool_call_id=message.get("tool_call_id"),
         )
-        for message in conversation.messages
-        if message.role != "system"
+        for message in stored
+        if message["role"] != "system"
     ]
     tool_runs = [
         ToolRunOut(
@@ -167,6 +189,7 @@ def get_conversation(
         context_tokens=context_tokens,
         context_limit=COMPACTION_THRESHOLD,
         context_estimated=context_estimated,
+        running=running,
     )
 
 
@@ -199,47 +222,14 @@ async def send_message(
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
     _require_conversation(conversation_id, user)
-    lock = conversation_lock(conversation_id)
-    if lock.locked():
+    if is_running(conversation_id):
         raise HTTPException(status_code=409, detail="A turn is already running")
-    await lock.acquire()
+    events = await start_turn(conversation_id, user.id, payload.content)
 
     async def event_stream():
-        try:
-            live = get_live_session(conversation_id, user.id)
-            repo.set_title_if_default(conversation_id, payload.content)
-            pending_calls: dict[str, dict] = {}
-            saw_error = False
-            try:
-                async for event in iterate_in_threadpool(live.send(payload.content)):
-                    data = event.to_dict()
-                    if event.type == "tool_call":
-                        pending_calls[event.call_id or ""] = {
-                            "name": event.name or "",
-                            "args": event.args or {},
-                        }
-                    elif event.type == "tool_result":
-                        call = pending_calls.get(event.call_id or "", {})
-                        repo.record_tool_run(
-                            conversation_id=conversation_id,
-                            call_id=event.call_id or "",
-                            name=event.name or call.get("name") or "",
-                            arguments=call.get("args"),
-                            result=event.result or "",
-                            duration_ms=event.duration_ms or 0,
-                        )
-                    if event.type == "error":
-                        saw_error = True
-                    yield f"data: {json.dumps(data)}\n\n"
-                    if event.type == "turn_finished" and not saw_error:
-                        repo.replace_messages(
-                            conversation_id, live.persistable_messages()
-                        )
-            except Exception as e:
-                yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
-                yield f"data: {json.dumps({'type': 'turn_finished', 'steps_used': 0})}\n\n"
-        finally:
-            lock.release()
+        # Only watches the turn. If the page closes, the turn carries on.
+        while (event := await events.get()) is not None:
+            yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
         event_stream(),
@@ -266,6 +256,8 @@ def end_conversation(
     conversation_id: str, user: User = Depends(get_current_user)
 ) -> EndSessionOut:
     _require_conversation(conversation_id, user)
+    if is_running(conversation_id):
+        raise HTTPException(status_code=409, detail="Wait for the agent to finish first")
     live = get_live_session(conversation_id, user.id)
     message = live.end()
     live.stop_sandbox()

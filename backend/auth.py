@@ -162,6 +162,15 @@ def authenticate_user(username: str, password: str) -> User | None:
 
 
 def get_current_user(request: Request) -> User:
+    return _signed_in_user(request, touch=True)
+
+
+def get_presence_user(request: Request) -> User:
+    """Like get_current_user, but an open page alone does not postpone the idle logout."""
+    return _signed_in_user(request, touch=False)
+
+
+def _signed_in_user(request: Request, *, touch: bool) -> User:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -183,7 +192,7 @@ def get_current_user(request: Request) -> User:
         repo.delete_auth_session(row.id_hash)
         raise HTTPException(status_code=401, detail="Not authenticated")
 
-    if now - _as_utc(row.last_seen_at) >= timedelta(minutes=1):
+    if touch and now - _as_utc(row.last_seen_at) >= timedelta(minutes=1):
         repo.touch_auth_session(row.id_hash)
     return user
 

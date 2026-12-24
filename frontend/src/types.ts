@@ -32,6 +32,8 @@ export type ConversationDetail = Conversation & {
   context_tokens: number;
   context_limit: number;
   context_estimated: boolean;
+  /** The agent is working on this chat, maybe since before the page was opened. */
+  running: boolean;
 };
 
 export type Settings = {

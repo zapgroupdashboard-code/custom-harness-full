@@ -284,5 +284,13 @@ ALLOWED_ORIGINS: set[str] = {
     "http://127.0.0.1:8000",
 }
 
-# Stop a conversation sandbox after this many seconds of inactivity.
+# Close a chat's live session and sandbox after this many seconds without a
+# message, even if the page is open. Never while the agent is working.
 SANDBOX_IDLE_TIMEOUT_SEC: int = 30 * 60
+
+# Close them this long after the user's last open page went away. Hidden tabs
+# may only check in once a minute, so keep this at 120 or more.
+UI_CLOSED_TIMEOUT_SEC: int = 120
+
+# How often to look for sessions to close.
+SESSION_CHECK_INTERVAL_SEC: int = 15

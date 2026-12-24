@@ -84,6 +84,14 @@ export function me() {
   return sendToApi<{ username: string }>("/api/auth/me");
 }
 
+/**
+ * Tell the backend that the page is open. When these calls stop, it closes the
+ * user's sandboxes once the agent has finished working.
+ */
+export function sendPresence() {
+  return sendToApi<{ ok: boolean }>("/api/presence", { method: "POST" });
+}
+
 // --- Conversations ---
 
 export function listConversations() {

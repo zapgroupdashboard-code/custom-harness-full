@@ -103,9 +103,21 @@ Always refused: `rm`, `sudo`, `dd`, `mkfs`, `mv`.
 
 The policy checker splits on `;`, `&&`, `||`, and `|` without understanding quotes. A one-liner such as `python3 -c "import requests; from bs4 ..."` is refused because `from` is treated as a separate command. Put the code in a file and run `python3 script.py`.
 
-The agent can install packages with `pip install` and `npm install`. Both install inside the sandbox only and are lost when it stops (30 minutes idle, or a backend restart). `node_modules` is a volume private to the sandbox, so on the host that folder stays empty. `package.json` and `package-lock.json` are saved in the workspace.
+The agent can install packages with `pip install` and `npm install`. Both install inside the sandbox only and are lost when it stops (see [Sessions](#sessions)). `node_modules` is a volume private to the sandbox, so on the host that folder stays empty. `package.json` and `package-lock.json` are saved in the workspace.
 
 Git tools run on the host workspace, not inside the sandbox.
+
+## Sessions
+
+Each chat gets its own sandbox and browser when you send a message. They close, when the agent is not working, if:
+
+- you have no page open for about 2 minutes (closed the tab, or logged out),
+- the chat had no message for 30 minutes,
+- you click **End session**, delete the chat, or the backend restarts.
+
+The chat stays. The next message starts a new sandbox, without the old one's open page, cookies and installed packages.
+
+If you close the page while the agent is working, it finishes and saves the reply first. The times are in `backend/harness/config.py`.
 
 ## Browser
 

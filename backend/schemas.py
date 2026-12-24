@@ -60,6 +60,7 @@ class ConversationDetail(ConversationOut):
     context_tokens: int = 0
     context_limit: int = 0
     context_estimated: bool = True
+    running: bool = False
 
 
 class SendMessageRequest(BaseModel):

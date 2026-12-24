@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   cancelConversation,
   createConversation,
@@ -11,6 +11,7 @@ import {
   listWorkspaceFiles,
   putSettings,
   renameConversation,
+  sendPresence,
   streamMessage,
 } from "./api";
 import { useAuth } from "./auth";
@@ -28,14 +29,17 @@ import type { StreamEvent, TimelineItem } from "./types";
 const headerButton =
   "rounded-lg px-2.5 py-1.5 text-sm whitespace-nowrap text-muted enabled:hover:bg-raised enabled:hover:text-paper disabled:opacity-40";
 
+const PRESENCE_INTERVAL_MS = 20_000;
+
 export default function App() {
   const { username, loading, logout } = useAuth();
   const queryClient = useQueryClient();
-  const runningIdRef = useRef<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [liveItems, setLiveItems] = useState<TimelineItem[] | null>(null);
-  const [running, setRunning] = useState(false);
-  const [runningTool, setRunningTool] = useState<string | null>(null);
+  // The chat on screen, for stream events that arrive after switching chats.
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  // Replies being streamed to this page, by chat id.
+  const [liveItems, setLiveItems] = useState<Record<string, TimelineItem[]>>({});
   const [stepsUsed, setStepsUsed] = useState(0);
   const [liveContext, setLiveContext] = useState<{
     tokens: number;
@@ -59,6 +63,8 @@ export default function App() {
     queryKey: ["conversation", activeId],
     queryFn: () => getConversation(activeId!),
     enabled: Boolean(username && activeId),
+    // Follow a reply that started before this page was opened.
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
   });
 
   const settingsQuery = useQuery({
@@ -77,14 +83,44 @@ export default function App() {
     () => (conversationQuery.data ? timelineFromDetail(conversationQuery.data) : []),
     [conversationQuery.data],
   );
-  const items = liveItems ?? storedItems;
+  const streamed = activeId ? liveItems[activeId] : undefined;
+  const items = streamed ?? storedItems;
+  const runningInBackground = !streamed && Boolean(conversationQuery.data?.running);
+  const running = Boolean(streamed) || runningInBackground;
+  const lastItem = items.at(-1);
+  const runningTool =
+    running && lastItem?.kind === "tool" && lastItem.card.running ? lastItem.card.name : null;
+
+  useEffect(() => {
+    if (!username) return;
+    const report = () => {
+      // A missed call is fine; the next one makes up for it.
+      sendPresence().catch(() => undefined);
+    };
+    report();
+    const timer = setInterval(report, PRESENCE_INTERVAL_MS);
+    // Browsers slow timers down in hidden tabs, so also report on return.
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", report);
+    };
+  }, [username]);
+
+  useEffect(() => {
+    if (!runningInBackground) return;
+    // Runs when the background reply ends: it may have changed these.
+    return () => {
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
+    };
+  }, [runningInBackground, queryClient]);
 
   const createMutation = useMutation({
     mutationFn: createConversation,
     onSuccess: async (conversation) => {
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
       setActiveId(conversation.id);
-      setLiveItems([]);
       setLiveContext(null);
       setNotice(null);
       setError(null);
@@ -113,7 +149,6 @@ export default function App() {
 
   async function openConversation(id: string) {
     setActiveId(id);
-    setLiveItems(null);
     setError(null);
     setNotice(null);
     setBudgetHit(false);
@@ -130,22 +165,24 @@ export default function App() {
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     }
 
-    runningIdRef.current = conversationId;
-    setRunning(true);
-    setRunningTool(null);
+    const chatId = conversationId;
+    const onScreen = () => activeIdRef.current === chatId;
+    activeIdRef.current = chatId;
+    const showItems = (next: TimelineItem[]) =>
+      setLiveItems((current) => ({ ...current, [chatId]: next }));
+
     setError(null);
     setNotice(null);
     setBudgetHit(false);
     setStepsUsed(0);
     setLiveContext(null);
 
-    let nextItems = [...(liveItems ?? storedItems), { kind: "user" as const, content }];
-    setLiveItems(nextItems);
+    let nextItems: TimelineItem[] = [...items, { kind: "user", content }];
+    showItems(nextItems);
 
     try {
-      await streamMessage(conversationId, content, (event: StreamEvent) => {
+      await streamMessage(chatId, content, (event: StreamEvent) => {
         if (event.type === "tool_call" && event.call_id && event.name) {
-          setRunningTool(event.name);
           nextItems = [
             ...nextItems,
             {
@@ -158,9 +195,8 @@ export default function App() {
               },
             },
           ];
-          setLiveItems(nextItems);
+          showItems(nextItems);
         } else if (event.type === "tool_result" && event.call_id) {
-          setRunningTool(null);
           nextItems = nextItems.map((item) =>
             item.kind === "tool" && item.card.call_id === event.call_id
               ? {
@@ -174,10 +210,12 @@ export default function App() {
                 }
               : item,
           );
-          setLiveItems(nextItems);
+          showItems(nextItems);
         } else if (event.type === "assistant_message" && event.content) {
           nextItems = [...nextItems, { kind: "assistant", content: event.content }];
-          setLiveItems(nextItems);
+          showItems(nextItems);
+        } else if (!onScreen()) {
+          // The rest is shown around the chat, which is now a different one.
         } else if (event.type === "budget_hit") {
           setBudgetHit(true);
         } else if (event.type === "context_usage") {
@@ -193,25 +231,21 @@ export default function App() {
           setNotice(event.message);
         }
       });
-      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      await queryClient.invalidateQueries({ queryKey: ["conversation", conversationId] });
-      await queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
-      setLiveItems(null);
-      setLiveContext(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Turn failed");
+      if (onScreen()) setError(err instanceof Error ? err.message : "Turn failed");
     } finally {
-      runningIdRef.current = null;
-      setRunning(false);
-      setRunningTool(null);
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversation", chatId] });
+      await queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
+      setLiveItems(({ [chatId]: _finished, ...others }) => others);
+      if (onScreen()) setLiveContext(null);
     }
   }
 
   async function handleStop() {
-    const conversationId = runningIdRef.current ?? activeId;
-    if (!conversationId) return;
+    if (!activeId) return;
     try {
-      await cancelConversation(conversationId);
+      await cancelConversation(activeId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not stop the turn");
     }
@@ -256,7 +290,6 @@ export default function App() {
           await deleteConversation(id);
           if (activeId === id) {
             setActiveId(null);
-            setLiveItems(null);
           }
           await queryClient.invalidateQueries({ queryKey: ["conversations"] });
         }}

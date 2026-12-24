@@ -1,4 +1,4 @@
-"""In-memory live AgentSession objects, per-conversation locks, sandbox idle."""
+"""In-memory live AgentSession objects, per-conversation locks, and closing unused ones."""
 
 from __future__ import annotations
 
@@ -9,6 +9,11 @@ import time
 from dotenv import load_dotenv
 from openrouter import OpenRouter
 
+from backend.harness.config import (
+    SANDBOX_IDLE_TIMEOUT_SEC,
+    SESSION_CHECK_INTERVAL_SEC,
+    UI_CLOSED_TIMEOUT_SEC,
+)
 from backend.harness.core.session import AgentSession
 from backend.harness.db import repo
 from backend.harness.sandbox import Sandbox
@@ -20,6 +25,9 @@ _client: OpenRouter | None = None
 _sessions: dict[str, AgentSession] = {}
 _locks: dict[str, asyncio.Lock] = {}
 _last_used: dict[str, float] = {}
+_owners: dict[str, int] = {}
+# When each user's page last checked in, by user id.
+_last_presence: dict[int, float] = {}
 
 
 def get_client() -> OpenRouter:
@@ -35,6 +43,22 @@ def conversation_lock(conversation_id: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _locks[conversation_id] = lock
     return lock
+
+
+def is_running(conversation_id: str) -> bool:
+    """True while the agent is working on a turn in this conversation."""
+    lock = _locks.get(conversation_id)
+    return lock is not None and lock.locked()
+
+
+def mark_used(conversation_id: str) -> None:
+    if conversation_id in _sessions:
+        _last_used[conversation_id] = time.time()
+
+
+def note_presence(user_id: int) -> None:
+    """Record that this user has the page open right now."""
+    _last_presence[user_id] = time.time()
 
 
 def peek_live_session(conversation_id: str) -> AgentSession | None:
@@ -66,16 +90,24 @@ def get_live_session(conversation_id: str, user_id: int) -> AgentSession:
     else:
         live.model = settings["model"]
         live.step_budget = settings["step_budget"]
-    _last_used[conversation_id] = time.time()
+    _owners[conversation_id] = user_id
+    _last_presence.setdefault(user_id, time.time())
+    mark_used(conversation_id)
     return live
 
 
 def drop_live_session(conversation_id: str) -> None:
-    live = _sessions.pop(conversation_id, None)
+    live = _forget_session(conversation_id)
+    if live is not None:
+        live.request_cancel()
+        live.stop_sandbox()
+
+
+def _forget_session(conversation_id: str) -> AgentSession | None:
     _locks.pop(conversation_id, None)
     _last_used.pop(conversation_id, None)
-    if live is not None:
-        live.stop_sandbox()
+    _owners.pop(conversation_id, None)
+    return _sessions.pop(conversation_id, None)
 
 
 def stop_all_sandboxes() -> None:
@@ -83,13 +115,48 @@ def stop_all_sandboxes() -> None:
         drop_live_session(conversation_id)
 
 
-def reap_idle_sandboxes(idle_seconds: int) -> None:
+async def close_unused_sessions() -> list[str]:
+    """Close sessions nobody needs, and return their conversation ids.
+
+    A session is closed when the agent is not working and either the user has
+    no page open or the chat has been idle too long. The chat itself is in the
+    database; the next message loads it into a new session and sandbox.
+    """
     now = time.time()
-    for conversation_id, last in list(_last_used.items()):
-        if now - last >= idle_seconds:
-            live = _sessions.get(conversation_id)
+    closing: dict[str, AgentSession] = {}
+    for conversation_id in list(_sessions):
+        if is_running(conversation_id):
+            continue
+        last_seen = _last_presence.get(_owners.get(conversation_id, -1), 0)
+        page_closed = now - last_seen >= UI_CLOSED_TIMEOUT_SEC
+        idle = now - _last_used.get(conversation_id, 0) >= SANDBOX_IDLE_TIMEOUT_SEC
+        if page_closed or idle:
+            # Forget it before the slow part, so a message that arrives now
+            # gets a new session instead of one with a dying sandbox.
+            live = _forget_session(conversation_id)
             if live is not None:
-                live.stop_sandbox()
+                closing[conversation_id] = live
+    results = await asyncio.gather(
+        *(asyncio.to_thread(live.stop_sandbox) for live in closing.values()),
+        return_exceptions=True,
+    )
+    for conversation_id, result in zip(closing, results):
+        print(f"[session {conversation_id[:8]} closed: {result or 'unused'}]", flush=True)
+    return list(closing)
+
+
+async def watch_sessions() -> None:
+    """Close unused sessions, forever."""
+    last_check = time.time()
+    while True:
+        await asyncio.sleep(SESSION_CHECK_INTERVAL_SEC)
+        now = time.time()
+        if now - last_check > SESSION_CHECK_INTERVAL_SEC + 60:
+            # The computer was asleep. Give open pages time to check in again.
+            for user_id in _last_presence:
+                _last_presence[user_id] = now
+        last_check = now
+        await close_unused_sessions()
 
 
 def cleanup_orphans() -> None:
