@@ -5,6 +5,10 @@ injects its contents as a second system message. The agent uses its
 existing `write` tool to update the file as it learns.
 """
 
+import os
+from pathlib import Path
+
+from backend.harness.config import AGENTS_MD_MAX_CHARS, AGENTS_MD_MAX_ENTRY_CHARS
 from backend.harness.tools.filesystem import WORKSPACE
 from backend.harness.tools.registry import tool
 
@@ -77,6 +81,20 @@ def load_agents_md() -> str:
     # a system message before sending it to the model.
     return AGENTS_MD_PATH.read_text(encoding="utf-8")
 
+
+def list_workspace_files(limit: int = 150) -> str:
+    """Workspace paths, one per line, so memory only points to files that exist."""
+    paths: list[str] = []
+    for folder, subfolders, names in os.walk(WORKSPACE):
+        # Hidden folders hold git data and offloaded tool output.
+        subfolders[:] = sorted(d for d in subfolders if d != "node_modules" and d[0] != ".")
+        for name in sorted(names):
+            if len(paths) == limit:
+                return "\n".join(paths) + "\n(more files are not listed)"
+            paths.append((Path(folder) / name).relative_to(WORKSPACE).as_posix())
+    return "\n".join(paths) or "(none)"
+
+
 def validate_agents_md_structure(text: str) -> bool:
     """Check that all five expected section headers are present.
 
@@ -99,14 +117,31 @@ def save_agents_md(text: str) -> None:
     tmp_path.replace(agents_md_path)
 
 
+def _entry_ranges(lines: list[str], header: str) -> list[tuple[int, int]]:
+    """Line ranges of the section's entries. Indented lines belong to the one above."""
+    start = lines.index(header) + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    starts = [i for i in range(start, end) if lines[i].startswith("- ")]
+    ranges = []
+    for first in starts:
+        last = first + 1
+        while last < end and lines[last].startswith((" ", "\t")):
+            last += 1
+        ranges.append((first, last))
+    return ranges
+
+
 @tool
-def remember(category: str, entry: str) -> str:
-    """Add an entry to a specific section of AGENTS.md.
+def remember(category: str, entry: str, replace: str = "") -> str:
+    """Add or replace one short entry in a section of AGENTS.md.
 
     Use this to record something durable during the session — a project
     fact you learned, a convention observed, a decision made, a gotcha
-    encountered, or a task now in progress. The entry appends to the
-    named section; existing entries are preserved.
+    encountered, or a task now in progress.
+
+    AGENTS.md is sent with every message and has a size limit, so write one
+    short sentence. Leave out anything that can be read from a file or a
+    skill. If an entry about the same thing exists, replace it.
 
     Categories:
     - project_identity: what this codebase is, what it does, who uses it
@@ -115,39 +150,62 @@ def remember(category: str, entry: str) -> str:
     - gotchas: quirks, non-obvious dependencies, things that tripped up prior sessions
     - active_tasks: what's currently being worked on (clear when complete)
 
-    Returns a short confirmation, or an error if the category is invalid.
+    Args:
+        category: One of the categories above.
+        entry: The text to save. Leave empty, with `replace`, to remove an entry.
+        replace: A few exact words from the one entry in this category to
+            replace. Leave empty to add a new entry.
+
+    Returns a short confirmation, or an error if nothing was saved.
     """
-    # Step 1: validate the category. Reject anything not in the fixed set.
+    # Step 1: validate the input.
     if category not in VALID_CATEGORIES:
         valid = ", ".join(sorted(VALID_CATEGORIES))
         return f"[remember] Invalid category '{category}'. Valid: {valid}"
+    entry = " ".join(entry.split())
+    replace = replace.strip()
+    if not entry and not replace:
+        return "[remember] entry is required."
+    if len(entry) > AGENTS_MD_MAX_ENTRY_CHARS:
+        return (
+            f"[remember] Not saved: the entry has {len(entry)} characters and the "
+            f"limit is {AGENTS_MD_MAX_ENTRY_CHARS}. Shorten it to what matters later."
+        )
 
     # Step 2: load the current file (auto-creates if missing).
     current = load_agents_md()
-
-    # Step 3: find the section header and append the entry after it.
-    # We append rather than prepend so section reads chronologically.
+    lines = current.split("\n")
     header = CATEGORY_HEADERS[category]
-    if header not in current:
-        # This shouldn't happen — load_agents_md always writes the template
-        # with all headers present. If it did happen, the file is corrupted.
+    if header not in lines:
+        # load_agents_md always writes the template with all headers present.
         return f"[remember] AGENTS.md is missing the '{header}' section. Aborting write."
 
-    # Step 4: build the updated content — insert the new entry as a bullet
-    # right below the section header. The exact insertion is: split at the
-    # header, add the entry to the section, reassemble.
-    lines = current.split("\n")
-    new_lines = []
-    inserted = False
-    for line in lines:
-        new_lines.append(line)
-        if line == header and not inserted:
-            new_lines.append(f"- {entry}")
-            inserted = True
+    # Step 3: put the entry right below the header, or in place of the old one.
+    new = [f"- {entry}"] if entry else []
+    if replace:
+        found = [r for r in _entry_ranges(lines, header) if replace in "\n".join(lines[r[0] : r[1]])]
+        if len(found) != 1:
+            return (
+                f"[remember] Not saved: `replace` must match exactly one entry in "
+                f"{category}, but matches {len(found)}."
+            )
+        first, last = found[0]
+        lines[first:last] = new
+    else:
+        first = lines.index(header) + 1
+        lines[first:first] = new
+    updated = "\n".join(lines)
 
-    updated = "\n".join(new_lines)
+    # Step 4: enforce the limit. A change that makes the file smaller always passes.
+    if len(updated) > AGENTS_MD_MAX_CHARS and len(updated) >= len(current):
+        return (
+            f"[remember] Not saved: AGENTS.md would have {len(updated):,} characters "
+            f"and the limit is {AGENTS_MD_MAX_CHARS:,}. Use `replace` to shorten, merge "
+            "or remove old entries first."
+        )
 
     # Step 5: atomic write.
     save_agents_md(updated)
-
-    return f"[remember] Added to {category}: {entry}"
+    if not entry:
+        return f"[remember] Removed from {category}."
+    return f"[remember] {'Replaced in' if replace else 'Added to'} {category}: {entry}"

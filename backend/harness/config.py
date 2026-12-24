@@ -168,6 +168,16 @@ OFFLOAD_HEAD_TOKENS: int = 300
 OFFLOAD_TAIL_TOKENS: int = 300
 
 
+# -- Memory (AGENTS.md) --
+# AGENTS.md is sent to the model with every message, so its size costs tokens
+# each time and distracts the model. About 4 characters per token in English,
+# fewer in Hebrew.
+AGENTS_MD_MAX_CHARS: int = 4000
+
+# Longest single entry that `remember` accepts.
+AGENTS_MD_MAX_ENTRY_CHARS: int = 300
+
+
 # -- Planning support -- 
 # The name of the plan file inside the workspace. Kept as a constant
 # (not user-configurable per session) so the model can be told about

@@ -6,6 +6,7 @@ as re-exports too.
 """
 
 from backend.harness.memory.agents_md import (
+    list_workspace_files,
     load_agents_md,
     save_agents_md,
     validate_agents_md_structure,

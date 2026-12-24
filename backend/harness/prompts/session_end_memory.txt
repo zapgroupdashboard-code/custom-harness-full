@@ -6,8 +6,15 @@ Rules:
 1. Preserve the existing five section headers exactly — "Project Identity",
    "Conventions", "Decisions", "Gotchas", "Active Tasks". Do not add,
    rename, or remove section headers.
-2. Under each section, keep existing entries unless they're now stale
-   (a decision that was later reversed; an active task that's complete).
+2. Keep the file short. It is sent to the model with every message, so each
+   line must be worth that. One entry is one short sentence. Merge entries
+   about the same thing. Remove entries that are stale (a decision that was
+   later reversed; an active task that's complete), about a one-off request,
+   or that only repeat what a workspace file or a skill says: name the file
+   or skill instead, but only if it is in the list of workspace files below.
+   Files that are not in the list are gone: do not refer to them, and keep
+   the facts from them that still matter. When space is short, keep what the user asked for or
+   decided first, then what would cost time to find out again.
 3. Add new entries only when the session revealed something durable that
    isn't already captured. Skip trivialities and one-off exchanges.
 4. **If a section is empty or contains only hint text (like

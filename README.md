@@ -81,7 +81,7 @@ All file tools stay inside `backend/workspace`. Paths that escape the workspace 
 | `auto_suggest` | Google autocomplete suggestions for a keyword |
 | `questions` | Google question suggestions for a keyword, Hebrew or English only |
 | `recall` | Semantic search over the `knowledge/` corpus |
-| `remember` | Append a durable note to `AGENTS.md` |
+| `remember` | Add, replace or remove a short durable note in `AGENTS.md` |
 | `update_plan` | Update `plan.md` (`todo`, `done`, or `blocked`) |
 | `list_skills` | List workspace skills and their `SKILL.md` paths |
 | `add_skill` | Create `skills/<name>/SKILL.md` |
@@ -166,6 +166,7 @@ There is no corpus until files are added under `knowledge/`.
 ## Memory, plans, and context
 
 - `AGENTS.md` is loaded at the start of every session. Ending a session asks the model to update it.
+- `AGENTS.md` is sent with every message, so its size is limited by `AGENTS_MD_MAX_CHARS` (4,000 characters) in `backend/harness/config.py`. When it is full, `remember` must replace or remove an old entry, and ending a session shortens the file. `AGENTS_MD_MAX_ENTRY_CHARS` (300) limits one entry.
 - `plan.md` is loaded when it exists. On multi-step work the agent is told to keep it current.
 - Skills live in `backend/workspace/skills/<name>/SKILL.md`. The session catalog lists each skill's name and description. The agent reads the full file when a task matches, and can add a skill with `add_skill`.
 - When your message starts with praise, such as "great", "good" or "מעולה", the agent is reminded to save what worked with `self_improve`. It decides whether there is something reusable. It can add a lesson, replace one exact passage or create a skill, and each version is committed to the workspace's git repo. The words are in `backend/harness/tools/improve.py`.

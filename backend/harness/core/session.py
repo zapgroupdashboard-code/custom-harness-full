@@ -16,6 +16,7 @@ from pathlib import Path
 from openrouter import OpenRouter
 
 from backend.harness.config import (
+    AGENTS_MD_MAX_CHARS,
     COMPACTION_KEEP_RECENT,
     COMPACTION_THRESHOLD,
     IMAGE_MODEL,
@@ -28,6 +29,7 @@ from backend.harness.context import Compactor
 from backend.harness.core.events import Event
 from backend.harness.core.messages import serialize_message, serialize_messages
 from backend.harness.memory import (
+    list_workspace_files,
     load_agents_md,
     save_agents_md,
     validate_agents_md_structure,
@@ -129,22 +131,47 @@ def consolidate_memory(messages: list, client, model: str = MODEL) -> str:
         current_agents_md = load_agents_md()
         consolidation_context = (
             f"{SESSION_END_MEMORY_PROMPT}\n\n"
+            f"Size limit: {AGENTS_MD_MAX_CHARS} characters for the whole file. Aim for "
+            f"{AGENTS_MD_MAX_CHARS * 3 // 4}. It has {len(current_agents_md)} now.\n\n"
+            f"=== Workspace files ===\n{list_workspace_files()}\n\n"
             f"=== Current AGENTS.md ===\n{current_agents_md}\n"
         )
         consolidation_messages = serialize_messages(messages) + [
             {"role": "system", "content": consolidation_context},
         ]
-        response = client.chat.send(
-            model=model,
-            messages=consolidation_messages,
-        )
-        proposed = response.choices[0].message.content
+        proposed = ""
+        for _attempt in range(3):
+            response = client.chat.send(model=model, messages=consolidation_messages)
+            reply = response.choices[0].message.content
+            if not reply:
+                continue  # Some models do this now and then; ask again.
+            proposed = reply
+            if len(proposed) <= AGENTS_MD_MAX_CHARS:
+                break
+            # Models cannot count characters well, so tell it the result.
+            consolidation_messages += [
+                {"role": "assistant", "content": proposed},
+                {
+                    "role": "user",
+                    "content": (
+                        f"This has {len(proposed)} characters, and the limit is "
+                        f"{AGENTS_MD_MAX_CHARS}. Shorten it to about "
+                        f"{AGENTS_MD_MAX_CHARS * 3 // 4}: merge entries and drop the "
+                        "least useful ones. Output only the full file."
+                    ),
+                },
+            ]
         if not proposed:
             return "Memory consolidation returned empty content. Keeping current AGENTS.md."
         if not validate_agents_md_structure(proposed):
             return (
                 "Memory consolidation returned malformed structure "
                 "(missing section headers). Keeping current AGENTS.md."
+            )
+        if len(proposed) > max(AGENTS_MD_MAX_CHARS, len(current_agents_md)):
+            return (
+                f"Memory consolidation returned {len(proposed):,} characters; the limit "
+                f"is {AGENTS_MD_MAX_CHARS:,}. Keeping current AGENTS.md."
             )
         save_agents_md(proposed)
         return "Memory updated."

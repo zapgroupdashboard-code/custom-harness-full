@@ -197,6 +197,11 @@ across sessions. It is automatically loaded into your context at the
 start of every session. To update it, use the `remember(category, entry)`
 tool. DO NOT use `write()` on AGENTS.md — it will refuse.
 
+AGENTS.md has a size limit. Keep each entry to one short sentence. When an
+entry about the same thing exists, call `remember` with `replace` (a few
+words from the old entry) instead of adding another one. If it is full,
+replace or remove an old entry first; do not trouble the user with it.
+
 When any of the triggers below fires, call `remember` immediately. Do
 not narrate what you're about to remember. Do not ask the user for
 permission ("Would you like me to remember this?" is wrong). Just call
