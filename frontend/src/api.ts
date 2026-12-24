@@ -1,3 +1,5 @@
+// Client for the backend HTTP API. All network calls from the UI live here.
+
 import type {
   Conversation,
   ConversationDetail,
@@ -8,6 +10,7 @@ import type {
   WorkspacePreview,
 } from "./types";
 
+/** Get a readable message from a failed response: FastAPI's `detail`, or the status text. */
 async function parseError(response: Response): Promise<string> {
   try {
     const body = await response.json();
@@ -18,6 +21,13 @@ async function parseError(response: Response): Promise<string> {
   }
 }
 
+/**
+ * Low-level fetch wrapper that returns the raw response. Use it for streams and
+ * downloads; use `sendToApi` for JSON endpoints.
+ *
+ * Sends the session cookie, and defaults to a JSON content type when there is a body.
+ * A 401 fires "harness:unauthorized" so the app can react to an expired session.
+ */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) {
@@ -28,87 +38,104 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     headers,
     credentials: "same-origin",
   });
+  // A 401 from login means wrong credentials, not an expired session.
   if (response.status === 401 && !path.startsWith("/api/auth/login")) {
     window.dispatchEvent(new Event("harness:unauthorized"));
   }
   return response;
 }
 
-export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+/**
+ * Call a JSON endpoint and return the parsed body as `T`.
+ * Throws an Error with the server's message when the response is not OK.
+ * `T` is not checked at runtime.
+ */
+export async function sendToApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await apiFetch(path, init);
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
+  // 204 No Content has no body to parse.
   if (response.status === 204) {
     return undefined as T;
   }
   return (await response.json()) as T;
 }
 
+// --- Auth ---
+
 export function login(username: string, password: string) {
-  return apiJson<{ username: string }>("/api/auth/login", {
+  return sendToApi<{ username: string }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username, password }),
   });
 }
 
 export function logout() {
-  return apiJson<{ ok: boolean }>("/api/auth/logout", {
+  return sendToApi<{ ok: boolean }>("/api/auth/logout", {
     method: "POST",
     body: JSON.stringify({}),
   });
 }
 
+/** Get the signed-in user. Fails with a 401 when there is no valid session. */
 export function me() {
-  return apiJson<{ username: string }>("/api/auth/me");
+  return sendToApi<{ username: string }>("/api/auth/me");
 }
 
+// --- Conversations ---
+
 export function listConversations() {
-  return apiJson<Conversation[]>("/api/conversations");
+  return sendToApi<Conversation[]>("/api/conversations");
 }
 
 export function createConversation() {
-  return apiJson<Conversation>("/api/conversations", {
+  return sendToApi<Conversation>("/api/conversations", {
     method: "POST",
     body: JSON.stringify({}),
   });
 }
 
 export function getConversation(id: string) {
-  return apiJson<ConversationDetail>(`/api/conversations/${id}`);
+  return sendToApi<ConversationDetail>(`/api/conversations/${id}`);
 }
 
 export function renameConversation(id: string, title: string) {
-  return apiJson<Conversation>(`/api/conversations/${id}`, {
+  return sendToApi<Conversation>(`/api/conversations/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ title }),
   });
 }
 
 export function deleteConversation(id: string) {
-  return apiJson<{ ok: boolean }>(`/api/conversations/${id}`, {
+  return sendToApi<{ ok: boolean }>(`/api/conversations/${id}`, {
     method: "DELETE",
   });
 }
 
+/** End the session, which also updates AGENTS.md from the conversation. */
 export function endConversation(id: string) {
-  return apiJson<{ status: string; message: string }>(`/api/conversations/${id}/end`, {
+  return sendToApi<{ status: string; message: string }>(`/api/conversations/${id}/end`, {
     method: "POST",
     body: JSON.stringify({}),
   });
 }
 
+/** Ask the current turn to stop. A tool that is already running finishes first. */
 export function cancelConversation(id: string) {
-  return apiJson<{ ok: boolean }>(`/api/conversations/${id}/cancel`, {
+  return sendToApi<{ ok: boolean }>(`/api/conversations/${id}/cancel`, {
     method: "POST",
     body: JSON.stringify({}),
   });
 }
+
+// --- Workspace files ---
 
 export function listWorkspaceFiles() {
-  return apiJson<WorkspaceFile[]>("/api/workspace/files");
+  return sendToApi<WorkspaceFile[]>("/api/workspace/files");
 }
 
+/** Download a workspace file through the browser's normal save flow. */
 export async function downloadWorkspaceFile(path: string): Promise<void> {
   const response = await apiFetch(
     `/api/workspace/download?path=${encodeURIComponent(path)}`,
@@ -118,6 +145,7 @@ export async function downloadWorkspaceFile(path: string): Promise<void> {
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
+  // Browsers only save a blob under a chosen name through a link, so click a temporary one.
   const link = document.createElement("a");
   link.href = url;
   link.download = path.split("/").pop() || "download";
@@ -128,27 +156,30 @@ export async function downloadWorkspaceFile(path: string): Promise<void> {
 }
 
 export function previewWorkspaceFile(path: string) {
-  return apiJson<WorkspacePreview>(
+  return sendToApi<WorkspacePreview>(
     `/api/workspace/preview?path=${encodeURIComponent(path)}`,
   );
 }
 
+/** Upload a text file. The content is sent as a JSON string, not as form data. */
 export function uploadWorkspaceFile(path: string, content: string) {
-  return apiJson<WorkspaceFile>("/api/workspace/upload", {
+  return sendToApi<WorkspaceFile>("/api/workspace/upload", {
     method: "POST",
     body: JSON.stringify({ path, content }),
   });
 }
 
 export function deleteWorkspaceFile(path: string) {
-  return apiJson<{ ok: boolean; path: string }>(
+  return sendToApi<{ ok: boolean; path: string }>(
     `/api/workspace/files?path=${encodeURIComponent(path)}`,
     { method: "DELETE" },
   );
 }
 
+// --- Skills ---
+
 export function listSkills() {
-  return apiJson<Skill[]>("/api/skills");
+  return sendToApi<Skill[]>("/api/skills");
 }
 
 export function createSkill(skill: {
@@ -156,28 +187,31 @@ export function createSkill(skill: {
   description: string;
   instructions: string;
 }) {
-  return apiJson<Skill>("/api/skills", {
+  return sendToApi<Skill>("/api/skills", {
     method: "POST",
     body: JSON.stringify(skill),
   });
 }
 
+/** Update the skill called `name`. */
 export function updateSkill(
   name: string,
   skill: { name: string; description: string; instructions: string },
 ) {
-  return apiJson<Skill>(`/api/skills/${encodeURIComponent(name)}`, {
+  return sendToApi<Skill>(`/api/skills/${encodeURIComponent(name)}`, {
     method: "PUT",
     body: JSON.stringify(skill),
   });
 }
 
+// --- Settings ---
+
 export function getSettings() {
-  return apiJson<Settings>("/api/settings");
+  return sendToApi<Settings>("/api/settings");
 }
 
 export function putSettings(settings: Settings) {
-  return apiJson<Settings>("/api/settings", {
+  return sendToApi<Settings>("/api/settings", {
     method: "PUT",
     body: JSON.stringify({
       model: settings.model,
@@ -186,6 +220,12 @@ export function putSettings(settings: Settings) {
   });
 }
 
+// --- Chat ---
+
+/**
+ * Send a user message and pass each event of the agent's reply to `onEvent`.
+ * Resolves when the server closes the stream.
+ */
 export async function streamMessage(
   conversationId: string,
   content: string,
@@ -202,6 +242,7 @@ export async function streamMessage(
     throw new Error("No response body");
   }
 
+  // Read server-sent events by hand: EventSource only supports GET requests.
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   while (true) {
@@ -209,12 +250,14 @@ export async function streamMessage(
     if (done) break;
     buffer += value;
     const parts = buffer.split("\n\n");
+    // A blank line ends each event. The last part may be incomplete, so keep it for the next read.
     buffer = parts.pop() ?? "";
     for (const part of parts) {
       const line = part
         .split("\n")
         .find((entry) => entry.startsWith("data: "));
       if (!line) continue;
+      // Skip the "data: " prefix.
       onEvent(JSON.parse(line.slice(6)) as StreamEvent);
     }
   }
