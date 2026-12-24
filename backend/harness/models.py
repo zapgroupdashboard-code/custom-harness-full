@@ -69,6 +69,12 @@ MODELS: dict[str, ModelInfo] = {
         "description": "Mid-priced model for everyday work.",
         "cost": "medium",
     },
+    "google/gemini-4-neon": {
+        "name": "Gemini 4 Neon",
+        "provider": "Google",
+        "description": "Fast model for coding and agent work.",
+        "cost": "high",
+    },
     # -- DeepSeek --
     "deepseek/deepseek-v4.1-flash": {
         "name": "DeepSeek V4.1 Flash",

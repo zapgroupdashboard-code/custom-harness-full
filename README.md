@@ -39,6 +39,10 @@ python -m backend.create_user <username>
 - Sign in, then start, rename, reopen, and delete conversations. Each user sees only their own chats. The sidebar lists newest first and shows each chat’s last-updated date.
 - User bubbles are labeled `user`. Agent replies are labeled `agent`. While a turn is running, the agent bubble shows `Thinking`. When a tool is running, it shows `Running <name>`.
 - **Stop** asks the current turn to halt between steps. A tool already in progress finishes first.
+- Type `/` in the message box to see the commands. Pick one with the arrow keys and Enter, or click it. Tab fills in the name, and Escape closes the list. The commands are listed in `frontend/src/commands.ts`.
+- `/ralph` keeps the agent working on the plan until the goal is met. Add an instruction after it to replace the default `continue`.
+- `/end` does the same as **End session**.
+- Type `/compact` to summarize older messages now. The result appears above the message box. The last 3 user turns stay as they are, so shorter chats are skipped.
 - Tool calls appear as a list with name, main argument, duration, full arguments, and result. Click one to collapse it.
 - The status bar shows context usage (`tokens / 60,000`) and steps used (`steps / step budget`).
 - Pick the model from the menu under the chat title, or in Settings. It applies to all your chats from the next message. The choices come from `backend/harness/models.py`; edit that file and restart the backend to change them.
@@ -166,7 +170,7 @@ There is no corpus until files are added under `knowledge/`.
 
 `spawn_subagent` runs a child ReAct loop in the same workspace and sandbox, then returns only a summary. Children cannot spawn more children, update the plan, write memory, or add skills. Their step budget is 15.
 
-`/ralph` is CLI-only. It keeps forcing the agent to continue while `plan.md` still has open work, up to 10 continuations, then starts a fresh context. The web UI does not expose Ralph.
+`/ralph [instruction]` works in the CLI and the web chat. While `plan.md` has open work or the goal is not met, it restarts the agent with a fresh context, up to 10 times. It needs a plan and an earlier task in the chat. In the web chat it first checks whether the goal is already met, shows its progress above the message box, and **Stop** ends it. Older messages stay in the chat, but the agent no longer sees them. All chats share one `plan.md`.
 
 ## Auth and storage
 

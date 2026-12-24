@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import asyncio
 
+from backend.harness.config import RALPH_CONTINUATION_PROMPT
 from backend.harness.db import repo
 from backend.runtime import conversation_lock, get_live_session, mark_used
+
+COMPACT_COMMAND = "/compact"
+RALPH_COMMAND = "/ralph"
 
 # asyncio only keeps weak references to tasks; hold them until they finish.
 _tasks: set[asyncio.Task] = set()
@@ -45,11 +49,44 @@ async def start_turn(conversation_id: str, user_id: int, content: str) -> asynci
     return queue
 
 
+def _run_compact(live, conversation_id: str, emit) -> None:
+    """Handle /compact: summarize older messages instead of asking the agent."""
+    before, _ = live.context_usage()
+    event = live.compact()
+    if event.type == "compaction":
+        repo.replace_messages(conversation_id, live.persistable_messages())
+        after, _ = live.context_usage()
+        message = (
+            f"Context compacted: about {before:,} → {after:,} tokens. "
+            "Older messages were replaced with a summary."
+        )
+    else:
+        message = event.message.strip("[]")
+    emit({"type": "notice", "message": message})
+    emit({"type": "turn_finished", "steps_used": 0})
+
+
+def _ralph_prompt(content: str) -> str | None:
+    """The prompt for `/ralph [instruction]`, or None for any other message."""
+    command, *instruction = content.split(maxsplit=1)[:2] or [""]
+    if command != RALPH_COMMAND:
+        return None
+    return instruction[0].strip() if instruction else RALPH_CONTINUATION_PROMPT
+
+
 def _run_turn(live, conversation_id: str, content: str, emit) -> None:
-    repo.set_title_if_default(conversation_id, content)
+    if content.strip() == COMPACT_COMMAND:
+        _run_compact(live, conversation_id, emit)
+        return
+    ralph_prompt = _ralph_prompt(content)
+    if ralph_prompt is None:
+        repo.set_title_if_default(conversation_id, content)
+        events = live.send(content)
+    else:
+        events = live.ralph(ralph_prompt)
     pending_calls: dict[str, dict] = {}
     saw_error = False
-    for event in live.send(content):
+    for event in events:
         if event.type == "tool_call":
             pending_calls[event.call_id or ""] = {
                 "name": event.name or "",

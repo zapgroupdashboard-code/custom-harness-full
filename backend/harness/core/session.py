@@ -20,6 +20,7 @@ from backend.harness.config import (
     COMPACTION_THRESHOLD,
     MODEL,
     PLAN_REMINDER_INTERVAL,
+    RALPH_MAX_CONTINUATIONS,
     STEP_BUDGET,
 )
 from backend.harness.context import Compactor
@@ -35,6 +36,13 @@ from backend.harness.planing import (
     has_open_items,
     load_plan_for_injection,
 )
+from backend.harness.ralph import (
+    build_cap_hit_notice,
+    build_no_goal_refusal,
+    build_no_plan_refusal,
+    is_goal_met,
+    should_fire,
+)
 from backend.harness.skills import SKILLS_CATALOG_HEADER, load_skills_catalog
 from backend.harness.sandbox import Sandbox
 from backend.harness.mcp_client import TOOL_PREFIX, UserMcpTools
@@ -49,6 +57,35 @@ SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "system.txt").read_t
 SESSION_END_MEMORY_PROMPT = (
     Path(__file__).parent.parent / "prompts" / "session_end_memory.txt"
 ).read_text(encoding="utf-8")
+
+
+# Saved where Ralph restarted the context. Messages up to the last marker stay
+# in the chat, but the model no longer gets them.
+RESTART_MARKER = {"role": "system", "content": "[Context restarted by /ralph]"}
+
+
+def split_at_restart(history: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Split saved history into (kept for the chat only, sent to the model)."""
+    for index in range(len(history) - 1, -1, -1):
+        if _is_restart(history[index]):
+            return history[: index + 1], history[index + 1 :]
+    return [], history
+
+
+def _is_restart(message: dict) -> bool:
+    return (
+        message.get("role") == "system"
+        and message.get("content") == RESTART_MARKER["content"]
+    )
+
+
+def _last_request(history: list[dict]) -> str | None:
+    """The user's last own message, skipping the prompts Ralph added."""
+    for index in range(len(history) - 1, -1, -1):
+        by_ralph = index > 0 and _is_restart(history[index - 1])
+        if history[index].get("role") == "user" and not by_ralph:
+            return history[index].get("content")
+    return None
 
 
 def budget_hit_message(step_budget: int) -> str:
@@ -135,16 +172,15 @@ class AgentSession:
         self.mcp = mcp
         self.compactor = Compactor(client)
         self.turns_since_reminder = 0
-        self.last_substantive_input: str | None = None
+        self.last_substantive_input: str | None = _last_request(history or [])
         self._sandbox_started = False
         self._cancel = threading.Event()
 
         bootstrap = build_initial_messages()
         self._bootstrap_len = len(bootstrap)
-        if history:
-            self._messages = bootstrap + serialize_messages(history)
-        else:
-            self._messages = bootstrap
+        # Messages from before the last Ralph restart: saved, not sent to the model.
+        self._archived, current = split_at_restart(serialize_messages(history or []))
+        self._messages = bootstrap + current
 
         if start_sandbox:
             self.ensure_sandbox()
@@ -155,7 +191,7 @@ class AgentSession:
 
     def persistable_messages(self) -> list[dict]:
         """History without the rebuilt system prompt / AGENTS.md / plan / skills."""
-        return serialize_messages(self._messages[self._bootstrap_len :])
+        return self._archived + serialize_messages(self._messages[self._bootstrap_len :])
 
     def _refresh_skills_catalog(self) -> None:
         catalog = load_skills_catalog()
@@ -437,9 +473,66 @@ class AgentSession:
 
     def rebuild_context(self) -> None:
         """Ralph attention reset: reload system prompt, AGENTS.md, and plan."""
+        self._archived = self.persistable_messages() + [dict(RESTART_MARKER)]
+        self.compactor.record_token_usage(0)  # the last count was for the old context
         bootstrap = build_initial_messages()
         self._bootstrap_len = len(bootstrap)
         self._messages = bootstrap
+
+    def ralph(self, prompt: str) -> Iterator[Event]:
+        """Restart the agent with a fresh context until the goal is met."""
+        turn_id = uuid.uuid4().hex
+        steps = 0
+        self.clear_cancel()
+        yield Event(type="turn_started", turn_id=turn_id)
+        try:
+            if load_plan_for_injection() is None:
+                notice = build_no_plan_refusal()
+            elif not should_fire(self.last_substantive_input):
+                notice = build_no_goal_refusal()
+            else:
+                problems = self.mcp.prepare() if self.mcp else ""
+                if problems:
+                    yield Event(type="notice", message=problems, turn_id=turn_id)
+                count = 0
+                while True:
+                    done, reason = is_goal_met(
+                        self.client, self.last_substantive_input or "", self._messages
+                    )
+                    if self.cancelled():
+                        notice = "[Ralph] Stopped."
+                        break
+                    if done:
+                        notice = f"[Ralph] Goal met: {reason}"
+                        break
+                    if count == RALPH_MAX_CONTINUATIONS:
+                        notice = build_cap_hit_notice(RALPH_MAX_CONTINUATIONS)
+                        break
+                    count += 1
+                    self.rebuild_context()
+                    self._messages.append({"role": "user", "content": prompt})
+                    yield Event(
+                        type="ralph_continuation",
+                        content=prompt,
+                        message=(
+                            f"[Ralph] Continuation {count} of at most "
+                            f"{RALPH_MAX_CONTINUATIONS}. Not done yet: {reason}"
+                        ),
+                        turn_id=turn_id,
+                    )
+                    for event in self.run_react_loop(turn_id):
+                        if event.type == "turn_finished":
+                            steps = event.steps_used or 0
+                        yield event
+                    if self.cancelled():
+                        return
+            yield Event(type="notice", message=notice, turn_id=turn_id)
+            yield Event(type="turn_finished", steps_used=steps, turn_id=turn_id)
+        except Exception as e:
+            # Keep the finished work. turn_finished comes first, so it is saved.
+            self._close_open_tool_calls()
+            yield Event(type="turn_finished", steps_used=steps, turn_id=turn_id)
+            yield Event(type="error", message=str(e), turn_id=turn_id)
 
     def end(self) -> str:
         """Run memory consolidation. Does not stop the sandbox."""

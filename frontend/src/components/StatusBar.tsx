@@ -3,20 +3,17 @@ export function TurnNotice({
   budgetHit,
   error,
   notice,
-  thinking,
 }: {
   budgetHit: boolean;
   error: string | null;
   notice: string | null;
-  thinking: boolean;
 }) {
-  const showBudget = !thinking && budgetHit;
-  const showNotice = !error && !thinking && notice;
-  if (!error && !showBudget && !showNotice) return null;
+  const showNotice = !error && notice;
+  if (!error && !budgetHit && !showNotice) return null;
 
   return (
     <div className="mb-3 max-h-32 space-y-1 overflow-y-auto px-4 text-sm">
-      {showBudget && <p className="text-copper">Step budget reached</p>}
+      {budgetHit && <p className="text-copper">Step budget reached</p>}
       {error && (
         <p role="alert" className="text-danger">
           {error}

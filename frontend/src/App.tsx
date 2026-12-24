@@ -48,6 +48,8 @@ export default function App() {
   const [budgetHit, setBudgetHit] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // How far /ralph is, shown while it works.
+  const [progress, setProgress] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ending, setEnding] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -151,12 +153,20 @@ export default function App() {
     setActiveId(id);
     setError(null);
     setNotice(null);
+    setProgress(null);
     setBudgetHit(false);
     setStepsUsed(0);
     setLiveContext(null);
   }
 
   async function handleSend(content: string) {
+    if (content === "/end") {
+      setError(null);
+      setNotice(activeId ? null : "There is no open chat to end.");
+      await handleEnd();
+      return;
+    }
+
     let conversationId = activeId;
     if (!conversationId) {
       const created = await createConversation();
@@ -173,6 +183,7 @@ export default function App() {
 
     setError(null);
     setNotice(null);
+    setProgress(null);
     setBudgetHit(false);
     setStepsUsed(0);
     setLiveContext(null);
@@ -214,6 +225,10 @@ export default function App() {
         } else if (event.type === "assistant_message" && event.content) {
           nextItems = [...nextItems, { kind: "assistant", content: event.content }];
           showItems(nextItems);
+        } else if (event.type === "ralph_continuation" && event.content) {
+          nextItems = [...nextItems, { kind: "user", content: event.content }];
+          showItems(nextItems);
+          if (onScreen()) setProgress(event.message ?? null);
         } else if (!onScreen()) {
           // The rest is shown around the chat, which is now a different one.
         } else if (event.type === "budget_hit") {
@@ -339,7 +354,11 @@ export default function App() {
         <ChatView items={items} thinking={running} runningTool={runningTool} />
         <div className="shrink-0 overflow-hidden px-3 pb-4 [scrollbar-gutter:stable] md:px-5">
           <div className="mx-auto max-w-[1100px]">
-            <TurnNotice budgetHit={budgetHit} error={error} notice={notice} thinking={running} />
+            <TurnNotice
+              budgetHit={budgetHit && !running}
+              error={error}
+              notice={running ? progress : notice}
+            />
             <Composer disabled={running} onSend={handleSend} onStop={handleStop} />
             <StatusBar
               stepsUsed={stepsUsed}

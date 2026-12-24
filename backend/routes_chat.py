@@ -49,7 +49,7 @@ from backend.harness.config import (
     WORKSPACE,
 )
 from backend.harness.context import estimate_tokens
-from backend.harness.core.session import build_initial_messages
+from backend.harness.core.session import build_initial_messages, split_at_restart
 from backend.harness.skills import discover_skills, normalize_skill_name, write_skill
 from backend.harness.db import repo
 from backend.harness.db.models import User
@@ -92,8 +92,8 @@ def _context_usage(conversation_id: str) -> tuple[int, bool]:
     live = peek_live_session(conversation_id)
     if live is not None:
         return live.context_usage()
-    history = repo.load_messages(conversation_id)
-    messages = build_initial_messages() + (history or [])
+    _archived, current = split_at_restart(repo.load_messages(conversation_id))
+    messages = build_initial_messages() + current
     return estimate_tokens(messages), True
 
 
