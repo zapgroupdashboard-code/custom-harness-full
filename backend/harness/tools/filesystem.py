@@ -130,7 +130,12 @@ def delete(path: str) -> str:
             f"`update_plan` instead of deleting the plan."
         )
 
-    # Step 1b: resolve the path safely.
+    # Step 1b: refuse SKILL.md — delete_skill saves it in git and removes the folder.
+    from backend.harness.skills import is_skill_file
+    if is_skill_file(path):
+        return "[delete] SKILL.md is skill-managed. Use delete_skill, if the user asked for it."
+
+    # Step 1c: resolve the path safely.
     target = _resolve_path(path)
 
     # Step 2: refuse directories — recursive delete is too high blast-radius

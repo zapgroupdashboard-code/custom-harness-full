@@ -41,6 +41,7 @@ python -m backend.create_user <username>
 - **Stop** asks the current turn to halt between steps. A tool already in progress finishes first.
 - Type `/` in the message box to see the commands. Pick one with the arrow keys and Enter, or click it. Tab fills in the name, and Escape closes the list. The commands are listed in `frontend/src/commands.ts`.
 - `/ralph` keeps the agent working on the plan until the goal is met. Add an instruction after it to replace the default `continue`.
+- `/clear` deletes all messages in the open chat, after you confirm, and closes its sandbox. The chat, workspace files, memory and skills stay. Use `/end` first to save what was learned to memory.
 - `/end` does the same as **End session**.
 - Type `/compact` to summarize older messages now. The result appears above the message box. The last 3 user turns stay as they are, so shorter chats are skipped.
 - Tool calls appear as a list with name, main argument, duration, full arguments, and result. Click one to collapse it.
@@ -51,7 +52,7 @@ python -m backend.create_user <username>
 - **Workspace** opens one side panel with five tabs: Plan, Memory, Files, Skills, and MCP.
 - The **Files** tab lists the shared workspace. You can preview a text file or an image, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool row also has a Download button for the file it created.
 - The **Plan** tab shows `plan.md`, and the **Memory** tab shows `AGENTS.md`.
-- The **Skills** tab lists workspace skills and can add or edit a `SKILL.md`.
+- The **Skills** tab lists workspace skills and can add, edit or delete a skill.
 - **End session** rewrites `backend/workspace/AGENTS.md` from the conversation.
 
 ## What the agent can do
@@ -86,10 +87,11 @@ All file tools stay inside `backend/workspace`. Paths that escape the workspace 
 | `list_skills` | List workspace skills and their `SKILL.md` paths |
 | `add_skill` | Create `skills/<name>/SKILL.md` |
 | `update_skill` | Replace an existing skill |
+| `delete_skill` | Delete a skill and its folder, when you ask for it |
 | `self_improve` | After praise, add what worked to a skill, correct one, or create one |
 | `spawn_subagent` | Hand an independent subtask to a child agent |
 
-`write` and `delete` will not touch `AGENTS.md` or `plan.md`. Memory goes through `remember`. Plans go through `update_plan`. `write` will not touch `skills/<name>/SKILL.md`. Skills go through `add_skill` and `update_skill`.
+`write` and `delete` will not touch `AGENTS.md` or `plan.md`. Memory goes through `remember`. Plans go through `update_plan`. They will not touch `skills/<name>/SKILL.md` either. Skills go through `add_skill`, `update_skill` and `delete_skill`.
 
 `remember` categories: `project_identity`, `conventions`, `decisions`, `gotchas`, `active_tasks`.
 
@@ -168,7 +170,7 @@ There is no corpus until files are added under `knowledge/`.
 - `AGENTS.md` is loaded at the start of every session. Ending a session asks the model to update it.
 - `AGENTS.md` is sent with every message, so its size is limited by `AGENTS_MD_MAX_CHARS` (4,000 characters) in `backend/harness/config.py`. When it is full, `remember` must replace or remove an old entry, and ending a session shortens the file. `AGENTS_MD_MAX_ENTRY_CHARS` (300) limits one entry.
 - `plan.md` is loaded when it exists. On multi-step work the agent is told to keep it current.
-- Skills live in `backend/workspace/skills/<name>/SKILL.md`. The session catalog lists each skill's name and description. The agent reads the full file when a task matches, and can add a skill with `add_skill`.
+- Skills live in `backend/workspace/skills/<name>/SKILL.md`. The session catalog lists each skill's name and description. The agent reads the full file when a task matches, and can add a skill with `add_skill`. Deleting a skill, in the **Skills** tab or with `delete_skill`, first commits it to the workspace's git repo, so it can be restored.
 - When your message starts with praise, such as "great", "good" or "מעולה", the agent is reminded to save what worked with `self_improve`. It decides whether there is something reusable. It can add a lesson, replace one exact passage or create a skill, and each version is committed to the workspace's git repo. The words are in `backend/harness/tools/improve.py`.
 - Context is compacted when prompt tokens reach 60,000. The last 3 user turns stay verbatim. The UI shows the current estimate against that limit.
 - Very large tool outputs can be trimmed to a head and tail, with the full text written under `backend/workspace/.tool_outputs/`.

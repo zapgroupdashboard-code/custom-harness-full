@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   cancelConversation,
+  clearConversation,
   createConversation,
   deleteConversation,
   endConversation,
@@ -166,6 +167,10 @@ export default function App() {
       await handleEnd();
       return;
     }
+    if (content === "/clear") {
+      await handleClear();
+      return;
+    }
 
     let conversationId = activeId;
     if (!conversationId) {
@@ -263,6 +268,31 @@ export default function App() {
       await cancelConversation(activeId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not stop the turn");
+    }
+  }
+
+  async function handleClear() {
+    setError(null);
+    setNotice(null);
+    if (!activeId || items.length === 0) {
+      setNotice("There is nothing to clear.");
+      return;
+    }
+    const question =
+      "Delete all messages in this chat? This cannot be undone. Files, memory and skills stay.";
+    if (!window.confirm(question)) return;
+    const chatId = activeId;
+    try {
+      await clearConversation(chatId);
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversation", chatId] });
+      if (activeIdRef.current !== chatId) return;
+      setBudgetHit(false);
+      setStepsUsed(0);
+      setLiveContext(null);
+      setNotice("Chat cleared.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not clear the chat");
     }
   }
 

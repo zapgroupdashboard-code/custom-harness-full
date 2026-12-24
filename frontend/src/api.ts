@@ -123,6 +123,11 @@ export function deleteConversation(id: string) {
   });
 }
 
+/** Delete every message in the chat. The chat itself stays. */
+export function clearConversation(id: string) {
+  return sendToApi<{ ok: boolean }>(`/api/conversations/${id}/clear`, { method: "POST" });
+}
+
 /** End the session, which also updates AGENTS.md from the conversation. */
 export function endConversation(id: string) {
   return sendToApi<{ status: string; message: string }>(`/api/conversations/${id}/end`, {
@@ -210,6 +215,14 @@ export function createSkill(skill: {
   return sendToApi<Skill>("/api/skills", {
     method: "POST",
     body: JSON.stringify(skill),
+  });
+}
+
+/** Delete a skill with its folder. The backend keeps the last version in git. */
+export function deleteSkill(skill: Skill) {
+  const folder = skill.path.split("/")[1];
+  return sendToApi<{ ok: boolean }>(`/api/skills/${encodeURIComponent(folder)}`, {
+    method: "DELETE",
   });
 }
 

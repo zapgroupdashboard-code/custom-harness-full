@@ -258,7 +258,7 @@ SUBAGENT_STEP_BUDGET: int = 15
 #   - spawn_subagent (no recursive spawning)
 #   - update_plan (parent owns the plan)
 #   - remember (parent owns memory)
-#   - add_skill / update_skill (parent owns skills)
+#   - add_skill / update_skill / delete_skill (parent owns skills)
 #
 # Individual spawn_subagent() calls can override this via the `tools`
 # parameter for tasks that need a narrower set.

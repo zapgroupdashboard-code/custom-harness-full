@@ -248,7 +248,8 @@ the same way as any other workspace script.
 
 To create a skill, call add_skill(name, description, instructions).
 To change one, call update_skill(name, description, instructions).
-Do not use write() on SKILL.md — that call will be refused.
+To remove one, call delete_skill(name), only when the user asks for it.
+Do not use write() or delete() on SKILL.md — that call will be refused.
 
 When the user is happy with your work ("great", "good", "perfect", "מעולה"),
 call self_improve(skill, improvement, reason, description, replace) to keep

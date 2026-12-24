@@ -50,7 +50,7 @@ from backend.harness.config import (
 )
 from backend.harness.context import estimate_tokens
 from backend.harness.core.session import build_initial_messages, split_at_restart
-from backend.harness.skills import discover_skills, normalize_skill_name, write_skill
+from backend.harness.skills import discover_skills, normalize_skill_name, remove_skill, write_skill
 from backend.harness.tools.image import IMAGE_TYPES
 from backend.harness.db import repo
 from backend.harness.db.models import User
@@ -252,6 +252,20 @@ def cancel_conversation(
     return {"ok": True}
 
 
+@router.post("/conversations/{conversation_id}/clear")
+def clear_conversation(
+    conversation_id: str, user: User = Depends(get_current_user)
+) -> dict:
+    """Empty the chat. The workspace, memory and skills are not touched."""
+    _require_conversation(conversation_id, user)
+    if is_running(conversation_id):
+        raise HTTPException(status_code=409, detail="Wait for the agent to finish first")
+    # The live session holds the messages too, so the next message needs a new one.
+    drop_live_session(conversation_id)
+    repo.clear_conversation(conversation_id)
+    return {"ok": True}
+
+
 @router.post("/conversations/{conversation_id}/end", response_model=EndSessionOut)
 def end_conversation(
     conversation_id: str, user: User = Depends(get_current_user)
@@ -428,6 +442,15 @@ def update_workspace_skill(
     if "Updated" not in result:
         raise HTTPException(status_code=400, detail=result)
     return _skill_out(skill_name)
+
+
+@router.delete("/skills/{folder}")
+def delete_workspace_skill(folder: str, user: User = Depends(get_current_user)) -> dict:
+    result = remove_skill(folder)
+    if not result.startswith("[skill] Deleted"):
+        status = 404 if "does not exist" in result else 500
+        raise HTTPException(status_code=status, detail=result.removeprefix("[skill] "))
+    return {"ok": True}
 
 
 @router.get("/models", response_model=list[ModelOut])

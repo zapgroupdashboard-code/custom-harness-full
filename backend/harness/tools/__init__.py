@@ -23,6 +23,6 @@ from backend.harness.rag import recall    # noqa: F401 — imported for side eff
 
 from backend.harness.planing import update_plan
 
-from backend.harness.skills import add_skill, list_skills, update_skill  # noqa: F401
+from backend.harness.skills import add_skill, delete_skill, list_skills, update_skill  # noqa: F401
 
 from backend.harness.tools import improve  # noqa: F401 — imported for side effects

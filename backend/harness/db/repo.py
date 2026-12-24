@@ -322,6 +322,29 @@ def mark_ended(
         _close(session, owned)
 
 
+def clear_conversation(conversation_id: str, db: Session | None = None) -> None:
+    """Delete a chat's messages and tool runs, but keep the chat itself.
+
+    A title made from a message goes too, so the next message names the chat.
+    A title the user typed stays.
+    """
+    session, owned = _session(db)
+    try:
+        conversation = session.get(Conversation, conversation_id)
+        if conversation is None:
+            return
+        asked = {truncate_title(m.content) for m in conversation.messages if m.role == "user"}
+        if conversation.title in asked:
+            conversation.title = "New chat"
+        session.execute(delete(Message).where(Message.conversation_id == conversation_id))
+        session.execute(delete(ToolRun).where(ToolRun.conversation_id == conversation_id))
+        conversation.status = "active"
+        conversation.updated_at = utcnow()
+        session.commit()
+    finally:
+        _close(session, owned)
+
+
 def set_title_if_default(
     conversation_id: str, user_text: str, db: Session | None = None
 ) -> None:

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createSkill, listSkills, updateSkill } from "../api";
+import { createSkill, deleteSkill, listSkills, updateSkill } from "../api";
 import type { Skill } from "../types";
 
 function skillBody(content: string): string {
@@ -108,6 +108,22 @@ export function SkillsPanel({
     }
   }
 
+  async function onDelete() {
+    if (!current) return;
+    if (!window.confirm(`Delete the skill ${current.name} for everyone who uses this app?`)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteSkill(current);
+      await refresh();
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete skill");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
       <p className="mt-4 text-sm text-muted">
@@ -156,13 +172,23 @@ export function SkillsPanel({
                   onChange={(event) => setEditInstructions(event.target.value)}
                 />
               </label>
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-lg bg-copper px-3 py-1.5 text-sm font-medium text-ink disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Save skill"}
-              </button>
+              <div className="flex justify-between">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-copper px-3 py-1.5 text-sm font-medium text-ink disabled:opacity-50"
+                >
+                  {saving ? "Saving…" : "Save skill"}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={onDelete}
+                  className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:border-danger disabled:opacity-50"
+                >
+                  Delete skill
+                </button>
+              </div>
             </form>
           ) : (
             <p className="text-sm text-muted">Add a skill below.</p>
