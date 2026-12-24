@@ -43,7 +43,7 @@ python -m backend.create_user <username>
 - The status bar shows context usage (`tokens / 60,000`) and steps used (`steps / step budget`).
 - Pick the model from the menu under the chat title, or in Settings. It applies to all your chats from the next message. The choices come from `backend/harness/models.py`; edit that file and restart the backend to change them.
 - Settings can also change the step budget.
-- **Workspace** opens one side panel with four tabs: Plan, Memory, Files, and Skills.
+- **Workspace** opens one side panel with five tabs: Plan, Memory, Files, Skills, and MCP.
 - The **Files** tab lists the shared workspace. You can preview a text file, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool row also has a Download button for the file it created.
 - The **Plan** tab shows `plan.md`, and the **Memory** tab shows `AGENTS.md`.
 - The **Skills** tab lists workspace skills and can add or edit a `SKILL.md`.
@@ -106,6 +106,15 @@ The policy checker splits on `;`, `&&`, `||`, and `|` without understanding quot
 The agent can install packages with `pip install` and `npm install`. Both install inside the sandbox only and are lost when it stops (see [Sessions](#sessions)). `node_modules` is a volume private to the sandbox, so on the host that folder stays empty. `package.json` and `package-lock.json` are saved in the workspace.
 
 Git tools run on the host workspace, not inside the sandbox.
+
+## MCP servers
+
+Add, remove, and turn MCP servers on or off in **Workspace > MCP**. Each user has their own list. Changes apply from the next message. The agent sees the tools as `mcp__<server>__<tool>`; subagents and the CLI do not get them.
+
+- **Command** servers, such as `npx -y <package>` or `uvx <package>`, run in their own Docker container with the workspace at `/workspace`. Nothing is installed on the host.
+- **URL** servers are reached over HTTP (or SSE when the path ends in `/sse`). The API key field is sent as `Authorization: Bearer ...`; other headers can be added too. Servers that need a browser sign-in (OAuth) are not supported.
+
+Variables and headers are stored unencrypted in `data/harness.db`. The app shows only their names. Connections close by the same rules as sandboxes. The code is in `backend/harness/mcp_client.py`.
 
 ## Sessions
 

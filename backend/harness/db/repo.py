@@ -6,14 +6,17 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from backend.harness.config import MODEL, STEP_BUDGET
 from backend.harness.core.messages import serialize_message
 from backend.harness.db.engine import get_session
+from backend.harness.mcp_client import McpServer
 from backend.harness.db.models import (
     AuthSession,
     Conversation,
+    McpServerRow,
     Message,
     ToolRun,
     User,
@@ -362,6 +365,62 @@ def put_settings(
         return {"model": row.model, "step_budget": row.step_budget}
     finally:
         _close(session, owned)
+
+
+def _mcp_server(row: McpServerRow) -> McpServer:
+    return McpServer(
+        id=row.id,
+        user_id=row.user_id,
+        name=row.name,
+        kind=row.kind,
+        target=row.target,
+        secrets=dict(row.secrets),
+        enabled=row.enabled,
+    )
+
+
+def list_mcp_servers(user_id: int, *, enabled_only: bool = False) -> list[McpServer]:
+    with get_session() as session:
+        query = select(McpServerRow).where(McpServerRow.user_id == user_id)
+        if enabled_only:
+            query = query.where(McpServerRow.enabled)
+        return [_mcp_server(row) for row in session.scalars(query.order_by(McpServerRow.id))]
+
+
+def add_mcp_server(
+    user_id: int, name: str, kind: str, target: str, secrets: dict[str, str]
+) -> McpServer | None:
+    """Save a new server, turned on. Returns None if the name is taken."""
+    with get_session() as session:
+        row = McpServerRow(
+            user_id=user_id, name=name, kind=kind, target=target, secrets=secrets, enabled=True
+        )
+        session.add(row)
+        try:
+            session.commit()
+        except IntegrityError:
+            return None
+        return _mcp_server(row)
+
+
+def set_mcp_server_enabled(server_id: int, user_id: int, enabled: bool) -> McpServer | None:
+    with get_session() as session:
+        row = session.get(McpServerRow, server_id)
+        if row is None or row.user_id != user_id:
+            return None
+        row.enabled = enabled
+        session.commit()
+        return _mcp_server(row)
+
+
+def delete_mcp_server(server_id: int, user_id: int) -> bool:
+    with get_session() as session:
+        row = session.get(McpServerRow, server_id)
+        if row is None or row.user_id != user_id:
+            return False
+        session.delete(row)
+        session.commit()
+        return True
 
 
 def insert_auth_session(

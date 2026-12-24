@@ -14,8 +14,10 @@ from pathlib import Path
 
 from backend.routes_auth import router as auth_router
 from backend.routes_chat import router as chat_router
+from backend.routes_mcp import router as mcp_router
 from backend.runtime import cleanup_orphans, stop_all_sandboxes, watch_sessions
 from backend.harness.config import ALLOWED_ORIGINS
+from backend.harness import mcp_client
 from backend.harness.db.engine import init_db
 from backend.harness.db import repo
 from backend.seed import ensure_default_admin
@@ -46,6 +48,7 @@ async def lifespan(_app: FastAPI):
         for task in tasks:
             task.cancel()
         stop_all_sandboxes()
+        mcp_client.disconnect_all()
 
 
 app = FastAPI(title="Harness", lifespan=lifespan)
@@ -79,6 +82,7 @@ async def origin_and_content_type_guard(request: Request, call_next):
 
 app.include_router(auth_router)
 app.include_router(chat_router)
+app.include_router(mcp_router)
 
 _frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if _frontend_dist.is_dir():

@@ -49,7 +49,7 @@ export function Sidebar({
         }`}
       >
         <p className="px-2.5 pt-1 pb-5 font-mono text-sm uppercase tracking-[0.25em] text-copper">
-          Harness
+          Harness 1.0
         </p>
         <button
           onClick={onNew}

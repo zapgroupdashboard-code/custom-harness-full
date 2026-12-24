@@ -50,6 +50,20 @@ export type ModelOption = {
   cost: string;
 };
 
+export type McpServer = {
+  id: number;
+  name: string;
+  kind: "command" | "url";
+  /** The command line or the URL. */
+  target: string;
+  /** Names of the saved variables or headers. The values never leave the backend. */
+  secret_names: string[];
+  enabled: boolean;
+  status: "off" | "waiting" | "connecting" | "connected" | "error";
+  error: string;
+  tools: Array<{ name: string; description: string }>;
+};
+
 export type WorkspaceFile = {
   path: string;
   size: number;

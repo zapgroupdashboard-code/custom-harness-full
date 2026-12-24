@@ -1,14 +1,15 @@
 import { useState } from "react";
 import type { WorkspaceFile } from "../types";
 import { FilesPanel } from "./FilesPanel";
+import { McpPanel } from "./McpPanel";
 import { MemoryPanel } from "./MemoryPanel";
 import { SidePanel } from "./SidePanel";
 import { SkillsPanel } from "./SkillsPanel";
 
-const TABS = ["Plan", "Memory", "Files", "Skills"] as const;
+const TABS = ["Plan", "Memory", "Files", "Skills", "MCP"] as const;
 type Tab = (typeof TABS)[number];
 
-/** One side panel for the shared workspace: plan, memory, files and skills. */
+/** One side panel for the shared workspace: plan, memory, files, skills and MCP servers. */
 export function WorkspacePanel({
   open,
   files,
@@ -79,6 +80,9 @@ export function WorkspacePanel({
           onEditedChange={setSkillEdited}
           onSaved={onFilesChanged}
         />
+      </div>
+      <div className={tabClass("MCP")}>
+        <McpPanel open={open} />
       </div>
     </SidePanel>
   );

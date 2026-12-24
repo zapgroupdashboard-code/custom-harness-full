@@ -37,6 +37,7 @@ from backend.harness.planing import (
 )
 from backend.harness.skills import SKILLS_CATALOG_HEADER, load_skills_catalog
 from backend.harness.sandbox import Sandbox
+from backend.harness.mcp_client import TOOL_PREFIX, UserMcpTools
 from backend.harness.tools import registry
 from backend.harness.tools.bash import set_sandbox
 
@@ -124,12 +125,14 @@ class AgentSession:
         step_budget: int | None = None,
         conversation_id: str | None = None,
         start_sandbox: bool = False,
+        mcp: UserMcpTools | None = None,
     ):
         self.sandbox = sandbox
         self.client = client
         self.model = model or MODEL
         self.step_budget = step_budget if step_budget is not None else STEP_BUDGET
         self.conversation_id = conversation_id
+        self.mcp = mcp
         self.compactor = Compactor(client)
         self.turns_since_reminder = 0
         self.last_substantive_input: str | None = None
@@ -281,6 +284,9 @@ class AgentSession:
         try:
             self._refresh_skills_catalog()
             self.ensure_sandbox()
+            problems = self.mcp.prepare() if self.mcp else ""
+            if problems:
+                yield Event(type="notice", message=problems, turn_id=turn_id)
             compaction = self.maybe_compact()
             if compaction is not None:
                 yield compaction
@@ -312,6 +318,14 @@ class AgentSession:
             yield Event(type="error", message=str(e), turn_id=turn_id)
             yield Event(type="turn_finished", steps_used=0, turn_id=turn_id)
 
+    def _tool_schemas(self) -> list[dict]:
+        return registry.get_schemas() + (self.mcp.schemas if self.mcp else [])
+
+    def _dispatch(self, name: str, arguments: dict) -> str:
+        if self.mcp is not None and name.startswith(TOOL_PREFIX):
+            return self.mcp.call(name, arguments)
+        return registry.dispatch(name, arguments, log=False)
+
     def run_react_loop(self, turn_id: str | None = None) -> Iterator[Event]:
         """Run the ReAct loop until a text reply or the step budget is hit."""
         turn_id = turn_id or uuid.uuid4().hex
@@ -327,7 +341,7 @@ class AgentSession:
             response = self.client.chat.send(
                 model=self.model,
                 messages=serialize_messages(self._messages),
-                tools=registry.get_schemas(),
+                tools=self._tool_schemas(),
             )
             if response.usage:
                 self.compactor.record_token_usage(response.usage.prompt_tokens)
@@ -362,7 +376,7 @@ class AgentSession:
                 summary_response = self.client.chat.send(
                     model=self.model,
                     messages=serialize_messages(self._messages),
-                    tools=registry.get_schemas(),
+                    tools=self._tool_schemas(),
                     tool_choice="none",
                 )
                 if summary_response.usage:
@@ -404,9 +418,7 @@ class AgentSession:
                     turn_id=turn_id,
                 )
                 started = time.perf_counter()
-                result = registry.dispatch(
-                    call.function.name, arguments, log=False
-                )
+                result = self._dispatch(call.function.name, arguments)
                 duration_ms = int((time.perf_counter() - started) * 1000)
                 self._messages.append({
                     "role": "tool",

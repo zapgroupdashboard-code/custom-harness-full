@@ -3,6 +3,7 @@
 import type {
   Conversation,
   ConversationDetail,
+  McpServer,
   ModelOption,
   Settings,
   Skill,
@@ -211,6 +212,34 @@ export function updateSkill(
     method: "PUT",
     body: JSON.stringify(skill),
   });
+}
+
+// --- MCP servers ---
+
+export function listMcpServers() {
+  return sendToApi<McpServer[]>("/api/mcp");
+}
+
+/** Save a server and turn it on. */
+export function addMcpServer(server: {
+  name: string;
+  kind: McpServer["kind"];
+  target: string;
+  secrets: Record<string, string>;
+}) {
+  return sendToApi<McpServer>("/api/mcp", { method: "POST", body: JSON.stringify(server) });
+}
+
+/** Turn a server on or off. Turning on one that failed tries it again. */
+export function setMcpServerEnabled(id: number, enabled: boolean) {
+  return sendToApi<McpServer>(`/api/mcp/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function removeMcpServer(id: number) {
+  return sendToApi<{ ok: boolean }>(`/api/mcp/${id}`, { method: "DELETE" });
 }
 
 // --- Settings ---

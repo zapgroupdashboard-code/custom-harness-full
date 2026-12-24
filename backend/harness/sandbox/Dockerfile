@@ -56,6 +56,9 @@ RUN pip install --no-cache-dir "playwright==1.66.1" \
  && playwright install --with-deps --only-shell chromium \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home browser
+# uvx, which starts many MCP servers written in Python.
+RUN pip install --no-cache-dir uv
+
 COPY browser.py /opt/harness/browser.py
 
 # --- Working directory ---

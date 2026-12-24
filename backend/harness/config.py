@@ -294,3 +294,15 @@ UI_CLOSED_TIMEOUT_SEC: int = 120
 
 # How often to look for sessions to close.
 SESSION_CHECK_INTERVAL_SEC: int = 15
+
+
+# -- MCP servers --
+# Time for a server to start and list its tools. The first start of an npx or
+# uvx server includes downloading it.
+MCP_CONNECT_TIMEOUT_SEC: int = 60
+
+# Time for one tool call.
+MCP_CALL_TIMEOUT_SEC: int = 120
+
+# OpenAI models accept 128 tools at most, including the built-in ones.
+MCP_MAX_TOOLS: int = 90

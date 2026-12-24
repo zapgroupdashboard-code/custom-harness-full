@@ -81,6 +81,34 @@ class ModelOut(BaseModel):
     cost: str
 
 
+class McpToolOut(BaseModel):
+    name: str
+    description: str
+
+
+class McpServerOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    target: str
+    secret_names: list[str]
+    enabled: bool
+    status: str
+    error: str
+    tools: list[McpToolOut]
+
+
+class McpServerCreate(BaseModel):
+    name: str = Field(max_length=100)
+    kind: str
+    target: str = Field(max_length=4000)
+    secrets: dict[str, str] = Field(default_factory=dict, max_length=50)
+
+
+class McpServerUpdate(BaseModel):
+    enabled: bool
+
+
 class SettingsUpdate(BaseModel):
     model: str
     step_budget: int = Field(ge=1, le=200)
