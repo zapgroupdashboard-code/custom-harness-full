@@ -1,0 +1,434 @@
+"""AgentSession: the ReAct loop, extracted from agent.py.
+
+The CLI and the FastAPI server both drive this class, so there is one
+loop to maintain. `send()` yields events as tools run.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+
+from openrouter import OpenRouter
+
+from backend.harness.config import (
+    COMPACTION_KEEP_RECENT,
+    COMPACTION_THRESHOLD,
+    MODEL,
+    PLAN_REMINDER_INTERVAL,
+    STEP_BUDGET,
+)
+from backend.harness.context import Compactor
+from backend.harness.core.events import Event
+from backend.harness.core.messages import serialize_message, serialize_messages
+from backend.harness.memory import (
+    load_agents_md,
+    save_agents_md,
+    validate_agents_md_structure,
+)
+from backend.harness.planing import (
+    build_reminder_message,
+    has_open_items,
+    load_plan_for_injection,
+)
+from backend.harness.skills import SKILLS_CATALOG_HEADER, load_skills_catalog
+from backend.harness.sandbox import Sandbox
+from backend.harness.tools import registry
+from backend.harness.tools.bash import set_sandbox
+
+
+SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "system.txt").read_text(
+    encoding="utf-8"
+)
+
+SESSION_END_MEMORY_PROMPT = (
+    Path(__file__).parent.parent / "prompts" / "session_end_memory.txt"
+).read_text(encoding="utf-8")
+
+
+def budget_hit_message(step_budget: int) -> str:
+    return (
+        f"You've reached the step budget for this turn ({step_budget} tool calls). "
+        "Do not make any more tool calls. Instead, respond directly to the user with:\n\n"
+        "1. What you accomplished in this turn.\n"
+        "2. What remains to be done.\n"
+        "3. What the user should ask next to continue the work.\n\n"
+        "Your response will be the final message for this turn. The user will "
+        "reply to it and you can continue from there.\n"
+    )
+
+
+def build_initial_messages() -> list[dict]:
+    """System prompt, AGENTS.md, plan.md (if present), and the skills catalog."""
+    agents_md = load_agents_md()
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": agents_md},
+    ]
+    plan_content = load_plan_for_injection()
+    if plan_content is not None:
+        messages.append({
+            "role": "system",
+            "content": f"## Current plan (from workspace/plan.md)\n\n{plan_content}",
+        })
+    messages.append({
+        "role": "system",
+        "content": load_skills_catalog(),
+    })
+    return messages
+
+
+def consolidate_memory(messages: list, client, model: str = MODEL) -> str:
+    """Rewrite AGENTS.md from the session history. Returns a status string."""
+    try:
+        current_agents_md = load_agents_md()
+        consolidation_context = (
+            f"{SESSION_END_MEMORY_PROMPT}\n\n"
+            f"=== Current AGENTS.md ===\n{current_agents_md}\n"
+        )
+        consolidation_messages = serialize_messages(messages) + [
+            {"role": "system", "content": consolidation_context},
+        ]
+        response = client.chat.send(
+            model=model,
+            messages=consolidation_messages,
+        )
+        proposed = response.choices[0].message.content
+        if not proposed:
+            return "Memory consolidation returned empty content. Keeping current AGENTS.md."
+        if not validate_agents_md_structure(proposed):
+            return (
+                "Memory consolidation returned malformed structure "
+                "(missing section headers). Keeping current AGENTS.md."
+            )
+        save_agents_md(proposed)
+        return "Memory updated."
+    except Exception as e:
+        return f"Memory consolidation failed: {e}. Keeping current AGENTS.md."
+
+
+class AgentSession:
+    """One conversation's ReAct loop, sandbox, and message history."""
+
+    def __init__(
+        self,
+        sandbox: Sandbox | None,
+        client: OpenRouter,
+        history: list[dict] | None = None,
+        *,
+        model: str | None = None,
+        step_budget: int | None = None,
+        conversation_id: str | None = None,
+        start_sandbox: bool = False,
+    ):
+        self.sandbox = sandbox
+        self.client = client
+        self.model = model or MODEL
+        self.step_budget = step_budget if step_budget is not None else STEP_BUDGET
+        self.conversation_id = conversation_id
+        self.compactor = Compactor(client)
+        self.turns_since_reminder = 0
+        self.last_substantive_input: str | None = None
+        self._sandbox_started = False
+        self._cancel = threading.Event()
+
+        bootstrap = build_initial_messages()
+        self._bootstrap_len = len(bootstrap)
+        if history:
+            self._messages = bootstrap + serialize_messages(history)
+        else:
+            self._messages = bootstrap
+
+        if start_sandbox:
+            self.ensure_sandbox()
+
+    @property
+    def messages(self) -> list[dict]:
+        return self._messages
+
+    def persistable_messages(self) -> list[dict]:
+        """History without the rebuilt system prompt / AGENTS.md / plan / skills."""
+        return serialize_messages(self._messages[self._bootstrap_len :])
+
+    def _refresh_skills_catalog(self) -> None:
+        catalog = load_skills_catalog()
+        for index, message in enumerate(self._messages[: self._bootstrap_len]):
+            content = message.get("content") or ""
+            if message.get("role") == "system" and content.startswith(SKILLS_CATALOG_HEADER):
+                self._messages[index] = {"role": "system", "content": catalog}
+                return
+        self._messages.insert(self._bootstrap_len, {"role": "system", "content": catalog})
+        self._bootstrap_len += 1
+
+    def request_cancel(self) -> None:
+        """Ask the current turn to stop between steps."""
+        self._cancel.set()
+
+    def clear_cancel(self) -> None:
+        self._cancel.clear()
+
+    def cancelled(self) -> bool:
+        return self._cancel.is_set()
+
+    def _close_open_tool_calls(self) -> None:
+        """Fill missing tool results so a cancelled turn stays valid history."""
+        answered: set[str] = set()
+        for message in reversed(self._messages):
+            role = message.get("role")
+            if role == "tool":
+                call_id = message.get("tool_call_id")
+                if call_id:
+                    answered.add(call_id)
+                continue
+            if role == "assistant" and message.get("tool_calls"):
+                for call in message["tool_calls"]:
+                    call_id = call.get("id")
+                    if call_id and call_id not in answered:
+                        self._messages.append({
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": "[cancelled]",
+                        })
+                return
+            return
+
+    def _stop_if_cancelled(self, turn_id: str | None, steps_used: int) -> Iterator[Event] | None:
+        if not self.cancelled():
+            return None
+        self._close_open_tool_calls()
+        return iter(
+            (
+                Event(type="notice", message="Turn stopped.", turn_id=turn_id),
+                Event(type="turn_finished", steps_used=steps_used, turn_id=turn_id),
+            )
+        )
+
+    def context_usage(self) -> tuple[int, bool]:
+        """Return (tokens, estimated). Prefer the last real prompt_tokens."""
+        real = self.compactor.get_last_token_count()
+        if real > 0:
+            return real, False
+        return self.compactor.approximate_char_count(self._messages), True
+
+    def context_usage_event(self, turn_id: str | None = None) -> Event:
+        tokens, estimated = self.context_usage()
+        return Event(
+            type="context_usage",
+            turn_id=turn_id,
+            prompt_tokens=tokens,
+            context_limit=COMPACTION_THRESHOLD,
+            extra={"estimated": estimated},
+        )
+
+    def ensure_sandbox(self) -> Sandbox:
+        if self.sandbox is None:
+            self.sandbox = Sandbox()
+        if not self._sandbox_started:
+            self.sandbox.start()
+            self._sandbox_started = True
+        set_sandbox(self.sandbox)
+        return self.sandbox
+
+    def stop_sandbox(self) -> None:
+        if self.sandbox is not None and self._sandbox_started:
+            self.sandbox.stop()
+            self._sandbox_started = False
+
+    def compact(self) -> Event | None:
+        """Run compaction if needed. Returns a compaction event, or None."""
+        before = self.compactor.get_last_token_count()
+        new_messages = self.compactor.compact(self._messages)
+        if new_messages is None:
+            return Event(
+                type="notice",
+                message=(
+                    "[Compaction skipped: not enough older history to summarize "
+                    f"(need more than {COMPACTION_KEEP_RECENT} user turns).]"
+                ),
+            )
+        self._messages.clear()
+        self._messages.extend(serialize_messages(new_messages))
+        approximate_after = self.compactor.approximate_char_count(self._messages)
+        return Event(
+            type="compaction",
+            message=(
+                f"[Context compacted at {before:,} tokens → ~{approximate_after:,} tokens. "
+                f"Full history: .harness/context_log.jsonl]"
+            ),
+        )
+
+    def maybe_compact(self) -> Event | None:
+        if self.compactor.should_compact():
+            event = self.compact()
+            if event and event.type == "compaction":
+                return event
+        return None
+
+    def send(self, user_text: str) -> Iterator[Event]:
+        """Run one user turn. Yields events as they happen."""
+        turn_id = uuid.uuid4().hex
+        snapshot = serialize_messages(self._messages)
+        snapshot_reminder = self.turns_since_reminder
+        snapshot_goal = self.last_substantive_input
+
+        self.clear_cancel()
+        yield Event(type="turn_started", turn_id=turn_id)
+
+        try:
+            self._refresh_skills_catalog()
+            self.ensure_sandbox()
+            compaction = self.maybe_compact()
+            if compaction is not None:
+                yield compaction
+
+            self.last_substantive_input = user_text
+            self._messages.append({"role": "user", "content": user_text})
+
+            self.turns_since_reminder += 1
+            if (
+                self.turns_since_reminder >= PLAN_REMINDER_INTERVAL
+                and has_open_items()
+            ):
+                reminder = build_reminder_message()
+                self._messages.append({"role": "system", "content": reminder})
+                yield Event(
+                    type="notice",
+                    message=(
+                        f"[Planning reminder injected — {self.turns_since_reminder} "
+                        "turns since last]"
+                    ),
+                )
+                self.turns_since_reminder = 0
+
+            yield from self.run_react_loop(turn_id)
+        except Exception as e:
+            self._messages = snapshot
+            self.turns_since_reminder = snapshot_reminder
+            self.last_substantive_input = snapshot_goal
+            yield Event(type="error", message=str(e), turn_id=turn_id)
+            yield Event(type="turn_finished", steps_used=0, turn_id=turn_id)
+
+    def run_react_loop(self, turn_id: str | None = None) -> Iterator[Event]:
+        """Run the ReAct loop until a text reply or the step budget is hit."""
+        turn_id = turn_id or uuid.uuid4().hex
+        step_count = 0
+        self.ensure_sandbox()
+
+        while True:
+            stopped = self._stop_if_cancelled(turn_id, step_count)
+            if stopped is not None:
+                yield from stopped
+                return
+
+            response = self.client.chat.send(
+                model=self.model,
+                messages=serialize_messages(self._messages),
+                tools=registry.get_schemas(),
+            )
+            if response.usage:
+                self.compactor.record_token_usage(response.usage.prompt_tokens)
+                yield self.context_usage_event(turn_id)
+
+            message = response.choices[0].message
+
+            stopped = self._stop_if_cancelled(turn_id, step_count)
+            if stopped is not None:
+                yield from stopped
+                return
+
+            if not message.tool_calls:
+                content = message.content or ""
+                if not content:
+                    raise RuntimeError(
+                        "Loop terminated but message.content is empty. "
+                        "This shouldn't happen — check the API response and the "
+                        "termination logic."
+                    )
+                self._messages.append({"role": "assistant", "content": content})
+                yield Event(type="assistant_message", content=content, turn_id=turn_id)
+                yield Event(type="turn_finished", steps_used=step_count, turn_id=turn_id)
+                return
+
+            if step_count >= self.step_budget:
+                yield Event(type="budget_hit", steps=step_count, turn_id=turn_id)
+                self._messages.append({
+                    "role": "system",
+                    "content": budget_hit_message(self.step_budget),
+                })
+                summary_response = self.client.chat.send(
+                    model=self.model,
+                    messages=serialize_messages(self._messages),
+                    tools=registry.get_schemas(),
+                    tool_choice="none",
+                )
+                if summary_response.usage:
+                    self.compactor.record_token_usage(
+                        summary_response.usage.prompt_tokens
+                    )
+                    yield self.context_usage_event(turn_id)
+                stopped = self._stop_if_cancelled(turn_id, step_count)
+                if stopped is not None:
+                    yield from stopped
+                    return
+                summary = summary_response.choices[0].message
+                content = summary.content or ""
+                if not content:
+                    raise RuntimeError(
+                        "Loop terminated but message.content is empty. "
+                        "This shouldn't happen — check the API response and the "
+                        "termination logic."
+                    )
+                self._messages.append({"role": "assistant", "content": content})
+                yield Event(type="assistant_message", content=content, turn_id=turn_id)
+                yield Event(type="turn_finished", steps_used=step_count, turn_id=turn_id)
+                return
+
+            serialized = serialize_message(message)
+            self._messages.append(serialized)
+            for call in message.tool_calls:
+                stopped = self._stop_if_cancelled(turn_id, step_count)
+                if stopped is not None:
+                    yield from stopped
+                    return
+                arguments = json.loads(call.function.arguments)
+                yield Event(
+                    type="tool_call",
+                    step=step_count + 1,
+                    call_id=call.id,
+                    name=call.function.name,
+                    args=arguments,
+                    turn_id=turn_id,
+                )
+                started = time.perf_counter()
+                result = registry.dispatch(
+                    call.function.name, arguments, log=False
+                )
+                duration_ms = int((time.perf_counter() - started) * 1000)
+                self._messages.append({
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": result,
+                })
+                yield Event(
+                    type="tool_result",
+                    call_id=call.id,
+                    result=result,
+                    duration_ms=duration_ms,
+                    name=call.function.name,
+                    turn_id=turn_id,
+                )
+            step_count += 1
+
+    def rebuild_context(self) -> None:
+        """Ralph attention reset: reload system prompt, AGENTS.md, and plan."""
+        bootstrap = build_initial_messages()
+        self._bootstrap_len = len(bootstrap)
+        self._messages = bootstrap
+
+    def end(self) -> str:
+        """Run memory consolidation. Does not stop the sandbox."""
+        return consolidate_memory(self._messages, self.client, self.model)

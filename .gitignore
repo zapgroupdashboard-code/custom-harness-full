@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+data/
+.rag_index/
+.harness/
+frontend/node_modules/
+frontend/dist/
+.DS_Store

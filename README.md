@@ -1,0 +1,138 @@
+# Harness
+
+A coding agent with a web chat UI and a terminal CLI. The agent runs a ReAct loop, calls tools, and keeps conversation history in SQLite. Both interfaces drive the same `AgentSession`.
+
+Default model: `openai/gpt-4o-mini` (OpenRouter). Default step budget: 25 tool rounds per user turn.
+
+## Run
+
+From the repo root, with the project virtualenv active and `.env` present (`OPENROUTER_API_KEY`, `TAVILY_API_KEY`):
+
+```bash
+# API
+uvicorn backend.app:app
+
+# UI
+cd frontend && npm run dev
+```
+
+- Frontend: http://localhost:5173
+- Backend: http://127.0.0.1:8000
+- Default login: `Admin` / `Admin`
+
+CLI (same agent, no browser):
+
+```bash
+python -m backend.harness.agent
+```
+
+CLI commands: `quit` or `exit` (ends the session and consolidates memory), `/compact`, `/ralph [instruction]`.
+
+Create another user:
+
+```bash
+python -m backend.create_user <username>
+```
+
+## Chat UI
+
+- Sign in, then start, rename, reopen, and delete conversations. Each user sees only their own chats. The sidebar lists newest first and shows each chat’s last-updated date.
+- User bubbles are labeled `user`. Agent replies are labeled `agent`. While a turn is running, the agent bubble shows `Thinking`. When a tool is running, that bubble and the status line show `Running tool:<name>`.
+- **Stop** asks the current turn to halt between steps. A tool already in progress finishes first.
+- Tool calls appear as cards labeled `tool:<name>`, with arguments, result, and duration.
+- The status bar shows context usage (`tokens / 60,000`) and steps used (`steps / step budget`).
+- Settings can change the model and the step budget.
+- **Files** lists the shared workspace. You can preview a text file, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool card also has a Download button for the file it created.
+- **Plan** shows `plan.md` and `AGENTS.md` from the shared workspace.
+- **Skills** lists workspace skills and can add or edit a `SKILL.md`.
+- **End session** rewrites `backend/workspace/AGENTS.md` from the conversation.
+
+## What the agent can do
+
+All file tools stay inside `backend/workspace`. Paths that escape the workspace are refused.
+
+| Tool | What it does |
+| --- | --- |
+| `read` | Read a workspace file |
+| `write` | Create or overwrite a workspace file |
+| `list` | List a workspace directory |
+| `mkdir` | Create a directory, including parents |
+| `delete` | Delete a file. Directories are refused |
+| `git_status` | Short git status of the workspace |
+| `git_diff` | Unstaged diff, optionally one path |
+| `git_log` | Recent commits |
+| `git_commit` | Stage everything and commit |
+| `git_checkout` | Switch branch or commit |
+| `git_branch` | List branches, or create one (does not switch to it) |
+| `bash` | Run a shell command in the Docker sandbox |
+| `web_search` | Search the web through Tavily |
+| `auto_suggest` | Google autocomplete suggestions for a keyword |
+| `questions` | Google question suggestions for a keyword, Hebrew or English only |
+| `recall` | Semantic search over the `knowledge/` corpus |
+| `remember` | Append a durable note to `AGENTS.md` |
+| `update_plan` | Update `plan.md` (`todo`, `done`, or `blocked`) |
+| `list_skills` | List workspace skills and their `SKILL.md` paths |
+| `add_skill` | Create `skills/<name>/SKILL.md` |
+| `update_skill` | Replace an existing skill |
+| `spawn_subagent` | Hand an independent subtask to a child agent |
+
+`write` and `delete` will not touch `AGENTS.md` or `plan.md`. Memory goes through `remember`. Plans go through `update_plan`. `write` will not touch `skills/<name>/SKILL.md`. Skills go through `add_skill` and `update_skill`.
+
+`remember` categories: `project_identity`, `conventions`, `decisions`, `gotchas`, `active_tasks`.
+
+## Running scripts
+
+The agent can write a script into the workspace and run it:
+
+1. `write` the file, for example `scrape.py`
+2. `bash` with `python3 scrape.py`
+
+`bash` runs inside Docker image `agent-harness:0.2`, with the workspace mounted at `/workspace`. The image includes Python 3.11, pip, git, curl, and Node 20. Each command starts in `/workspace` and times out after 60 seconds. `cd` does not persist to the next call.
+
+The allow-list is the first word of each command segment:
+
+`python`, `python3`, `pip`, `pip3`, `ls`, `cat`, `wc`, `grep`, `find`, `head`, `tail`, `curl`, `which`, `echo`, `pwd`, `git`
+
+Always refused: `rm`, `sudo`, `dd`, `mkfs`, `mv`.
+
+The policy checker splits on `;`, `&&`, `||`, and `|` without understanding quotes. A one-liner such as `python3 -c "import requests; from bs4 ..."` is refused because `from` is treated as a separate command. Put the code in a file and run `python3 script.py`.
+
+Node is installed in the image, but `node` is not on the allow-list, so `node script.js` is refused.
+
+Git tools run on the host workspace, not inside the sandbox.
+
+## Web search and recall
+
+`web_search` asks Tavily for a short answer plus sources. It does not open a page in a browser or click through a site. Asking the agent to "go to this URL" still goes through search or `curl`.
+
+`auto_suggest` calls Google's suggest endpoint and returns completion strings for a keyword. Optional `lang` sets the suggestion language (`he`, `en`, and so on). It does not return pages or prices.
+
+`questions` expands a keyword with question prefixes and collects Google suggestions. Only `he` and `en` are supported. Hebrew queries are `keyword prefix`. English queries are `prefix keyword`. There is a 500 ms pause between prefix lookups. It does not return pages or prices.
+
+`recall` searches a Chroma index built from `knowledge/` at the repo root. Build or rebuild it with:
+
+```bash
+python -m backend.harness.rag_index
+```
+
+There is no corpus until files are added under `knowledge/`.
+
+## Memory, plans, and context
+
+- `AGENTS.md` is loaded at the start of every session. Ending a session asks the model to update it.
+- `plan.md` is loaded when it exists. On multi-step work the agent is told to keep it current.
+- Skills live in `backend/workspace/skills/<name>/SKILL.md`. The session catalog lists each skill's name and description. The agent reads the full file when a task matches, and can add a skill with `add_skill`.
+- Context is compacted when prompt tokens reach 60,000. The last 3 user turns stay verbatim. The UI shows the current estimate against that limit.
+- Very large tool outputs can be trimmed to a head and tail, with the full text written under `backend/workspace/.tool_outputs/`.
+
+## Subagents and Ralph
+
+`spawn_subagent` runs a child ReAct loop in the same workspace and sandbox, then returns only a summary. Children cannot spawn more children, update the plan, write memory, or add skills. Their step budget is 15.
+
+`/ralph` is CLI-only. It keeps forcing the agent to continue while `plan.md` still has open work, up to 10 continuations, then starts a fresh context. The web UI does not expose Ralph.
+
+## Auth and storage
+
+- Username and password login. Session cookie is httpOnly. Idle timeout is 8 hours; absolute timeout is 7 days.
+- Conversations, messages, tool runs, users, and settings live in `data/harness.db`.
+- API keys stay in `.env` on the server. They are not sent to the browser.
