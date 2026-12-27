@@ -49,11 +49,13 @@ RUN pip install --no-cache-dir "chromadb>=1.0"
 RUN pip install --no-cache-dir tavily-python
 
 # --- Browser ---
-# Playwright with headless Chromium. Used by the browser_* tools, and free for
-# the agent's own Python scripts. The shared path lets every user find it.
+# Playwright with Chromium, both the headless build and the full one. Used by the
+# browser_* tools, and free for the agent's own Python scripts. The shared path
+# lets every user find it. TigerVNC is the screen that shows the full browser.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN pip install --no-cache-dir "playwright==1.66.1" \
- && playwright install --with-deps --only-shell chromium \
+ && playwright install --with-deps chromium \
+ && apt-get install -y --no-install-recommends tigervnc-standalone-server tigervnc-tools \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home browser
 # uvx, which starts many MCP servers written in Python.

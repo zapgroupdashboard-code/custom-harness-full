@@ -81,7 +81,12 @@ DENY_LIST: set[str] = {
 
 # -- Sandbox configuration --                                             
 # The Docker image used for the containerized bash tool. 
-SANDBOX_IMAGE: str = "agent-harness:0.3"
+SANDBOX_IMAGE: str = "agent-harness:0.4"
+
+# How the agent's browser starts, until the user picks something else.
+# "headless" has no window. "full" can be watched and controlled in the UI.
+BROWSER_MODES: tuple[str, ...] = ("headless", "full")
+BROWSER_MODE: str = "headless"
 
 # Where the workspace is mounted inside the container. All bash commands
 # see this path as their working directory. Bind-mounted from the host's

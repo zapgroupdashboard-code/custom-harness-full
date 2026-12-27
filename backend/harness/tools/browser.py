@@ -7,6 +7,7 @@ The browser lives in the sandbox. These functions only pass a request to
 import json
 import shlex
 
+from backend.harness.config import BROWSER_MODE
 from backend.harness.sandbox import SandboxUnavailable
 from backend.harness.tools.bash import get_sandbox
 from backend.harness.tools.registry import tool
@@ -37,7 +38,9 @@ def browser_open(url: str) -> str:
     Pass that number to browser_click or browser_type. The page stays open
     between calls.
     """
-    return _browser(action="open", url=url)
+    sandbox = get_sandbox()
+    mode = sandbox.browser_mode if sandbox is not None else BROWSER_MODE
+    return _browser(action="open", url=url, mode=mode)
 
 
 @tool

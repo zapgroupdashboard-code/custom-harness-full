@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
 from backend.routes_auth import router as auth_router
+from backend.routes_browser import router as browser_router
 from backend.routes_chat import router as chat_router
 from backend.routes_mcp import router as mcp_router
 from backend.runtime import cleanup_orphans, stop_all_sandboxes, watch_sessions
@@ -83,6 +84,7 @@ async def origin_and_content_type_guard(request: Request, call_next):
 app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(mcp_router)
+app.include_router(browser_router)
 
 _frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if _frontend_dist.is_dir():

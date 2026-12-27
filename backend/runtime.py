@@ -85,6 +85,7 @@ def get_live_session(conversation_id: str, user_id: int) -> AgentSession:
             history=history or None,
             model=settings["model"],
             image_model=settings["image_model"],
+            browser_mode=settings["browser_mode"],
             step_budget=settings["step_budget"],
             conversation_id=conversation_id,
             mcp=mcp_client.UserMcpTools(
@@ -95,6 +96,7 @@ def get_live_session(conversation_id: str, user_id: int) -> AgentSession:
     else:
         live.model = settings["model"]
         live.image_model = settings["image_model"]
+        live.browser_mode = settings["browser_mode"]
         live.step_budget = settings["step_budget"]
     _owners[conversation_id] = user_id
     _last_presence.setdefault(user_id, time.time())

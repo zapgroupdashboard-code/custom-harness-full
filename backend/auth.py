@@ -8,9 +8,11 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from fastapi import HTTPException, Request, Response
+from fastapi import HTTPException, Request, Response, WebSocket
+from starlette.requests import HTTPConnection
 
 from backend.harness.config import (
+    ALLOWED_ORIGINS,
     BCRYPT_ROUNDS,
     COOKIE_SECURE,
     LOGIN_LOCKOUT_MIN,
@@ -165,12 +167,19 @@ def get_current_user(request: Request) -> User:
     return _signed_in_user(request, touch=True)
 
 
+def get_websocket_user(websocket: WebSocket) -> User:
+    """The Origin check in app.py does not cover WebSockets, so it is done here."""
+    if websocket.headers.get("origin") not in ALLOWED_ORIGINS:
+        raise HTTPException(status_code=403, detail="Invalid origin")
+    return _signed_in_user(websocket, touch=True)
+
+
 def get_presence_user(request: Request) -> User:
     """Like get_current_user, but an open page alone does not postpone the idle logout."""
     return _signed_in_user(request, touch=False)
 
 
-def _signed_in_user(request: Request, *, touch: bool) -> User:
+def _signed_in_user(request: HTTPConnection, *, touch: bool) -> User:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")

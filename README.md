@@ -51,6 +51,7 @@ python -m backend.create_user <username>
 - Pick the model from the menu under the chat title, or in Settings. It applies to all your chats from the next message. The choices come from `backend/harness/models.py`; edit that file and restart the backend to change them.
 - Settings has the chat model, the image model and the step budget. The image model is used when you ask for an image. Its choices are `IMAGE_MODELS` in the same file.
 - Images the agent makes appear in the chat and are saved in the `images` folder of the workspace. Ask for a change to edit one.
+- **Browser** switches the agent's browser between headless and full mode, and shows the full one live. See [Browser](#browser).
 - **Workspace** opens one side panel with five tabs: Plan, Memory, Files, Skills, and MCP.
 - The **Files** tab lists the shared workspace. You can preview a text file or an image, download it, upload a text file, or delete a file. `AGENTS.md` and `plan.md` stay managed by the harness. A `write` tool row also has a Download button for the file it created.
 - The **Plan** tab shows `plan.md`, and the **Memory** tab shows `AGENTS.md`.
@@ -104,7 +105,7 @@ The agent can write a script into the workspace and run it:
 1. `write` the file, for example `scrape.py`
 2. `bash` with `python3 scrape.py`
 
-`bash` runs inside Docker image `agent-harness:0.3`, with the workspace mounted at `/workspace`. The image includes Python 3.11, pip, git, curl, Node 20, and Playwright with Chromium. Each command starts in `/workspace` and times out after 60 seconds. `cd` does not persist to the next call.
+`bash` runs inside Docker image `agent-harness:0.4`, with the workspace mounted at `/workspace`. The image includes Python 3.11, pip, git, curl, Node 20, and Playwright with Chromium. Each command starts in `/workspace` and times out after 60 seconds. `cd` does not persist to the next call.
 
 The allow-list is the first word of each command segment:
 
@@ -143,12 +144,21 @@ If you close the page while the agent is working, it finishes and saves the repl
 
 ## Browser
 
-The `browser_*` tools use headless Chromium inside the sandbox. The page stays open between calls and is lost when the sandbox stops. Only one tab is kept. The agent's own Python scripts can use Playwright too.
+The `browser_*` tools use Chromium inside the sandbox. Pick how it starts with the **Browser** button above the chat:
+
+- **Headless** (default): no window. Lighter, and it cannot be watched.
+- **Full**: normal Chromium on a virtual screen. The panel shows it live, and you can click and type in it, for example to sign in to a site yourself.
+
+The choice is saved per user and applies to the next page the agent opens after your next message. Switching restarts the browser but keeps its cookies. The agent works in the first tab. While the live view is open, the chat does not count as idle. The CLI always uses the default, `BROWSER_MODE` in `backend/harness/config.py`.
+
+The live view is VNC, passed through the backend (`backend/routes_browser.py`), so only the signed-in owner of the chat can open it. The sandbox's VNC port is random, protected by a password, and open to this computer only.
+
+The page stays open between calls and is lost when the sandbox stops. Only one tab is kept. The agent's own Python scripts can use Playwright too.
 
 The code that drives Chromium is `backend/harness/sandbox/browser.py`. It is copied into the image, so rebuild after changing it, the Dockerfile, or on a new computer:
 
 ```bash
-docker build -t agent-harness:0.3 backend/harness/sandbox
+docker build -t agent-harness:0.4 backend/harness/sandbox
 ```
 
 ## Web search and recall

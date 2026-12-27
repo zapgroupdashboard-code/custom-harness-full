@@ -158,6 +158,7 @@ def test_old_database_gets_the_new_column(tmp_path, monkeypatch) -> None:
         assert repo.get_settings(1) == {
             "model": "my/model",
             "image_model": IMAGE_MODEL,
+            "browser_mode": "headless",
             "step_budget": 40,
         }
     finally:

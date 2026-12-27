@@ -17,6 +17,7 @@ from openrouter import OpenRouter
 
 from backend.harness.config import (
     AGENTS_MD_MAX_CHARS,
+    BROWSER_MODE,
     COMPACTION_KEEP_RECENT,
     COMPACTION_THRESHOLD,
     IMAGE_MODEL,
@@ -190,6 +191,7 @@ class AgentSession:
         *,
         model: str | None = None,
         image_model: str | None = None,
+        browser_mode: str | None = None,
         step_budget: int | None = None,
         conversation_id: str | None = None,
         mcp: UserMcpTools | None = None,
@@ -198,6 +200,7 @@ class AgentSession:
         self.client = client
         self.model = model or MODEL
         self.image_model = image_model or IMAGE_MODEL
+        self.browser_mode = browser_mode or BROWSER_MODE
         self.step_budget = step_budget if step_budget is not None else STEP_BUDGET
         self.conversation_id = conversation_id
         self.mcp = mcp
@@ -295,6 +298,7 @@ class AgentSession:
         """Point the tools at this chat's sandbox. Its container starts on first use."""
         if self.sandbox is None:
             self.sandbox = Sandbox()
+        self.sandbox.browser_mode = self.browser_mode
         set_sandbox(self.sandbox)
 
     def stop_sandbox(self) -> None:

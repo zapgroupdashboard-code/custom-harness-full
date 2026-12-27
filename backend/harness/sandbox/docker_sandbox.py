@@ -5,6 +5,7 @@ The bash tool asks the sandbox to run things; the sandbox knows Docker; the
 bash tool stays Docker-unaware.
 """
 
+import secrets
 import threading
 import uuid
 import docker
@@ -13,6 +14,7 @@ from docker.types import Mount
 
 from backend.harness.tools.filesystem import WORKSPACE
 from backend.harness.config import (
+    BROWSER_MODE,
     SANDBOX_IMAGE,
     SANDBOX_WORKSPACE_PATH,
     SANDBOX_STARTUP_TIMEOUT,
@@ -23,6 +25,10 @@ from backend.harness.config import (
 
 class SandboxUnavailable(RuntimeError):
     """The sandbox cannot run commands. The message is meant for the agent."""
+
+
+# Where the full browser's screen is served inside the container (browser.py).
+VNC_PORT = "5900/tcp"
 
 
 class Sandbox:
@@ -50,6 +56,8 @@ class Sandbox:
         self._container = None  # set by start()
         self._closed = False
         self._lock = threading.Lock()  # stop() can come from another thread
+        self.browser_mode = BROWSER_MODE  # for the next page the agent opens
+        self.vnc_password = secrets.token_urlsafe(6)  # VNC reads 8 characters
 
     def start(self) -> None:
         """Start the container, unless it is already there.
@@ -97,6 +105,10 @@ class Sandbox:
             init=True,  # clears up finished browser processes
             shm_size="1g",  # Chromium crashes on big pages with the 64 MB default
             working_dir=SANDBOX_WORKSPACE_PATH,
+            environment={"VNC_PASSWORD": self.vnc_password},
+            # A free port that only this computer can reach. Nothing answers on
+            # it until the full browser starts.
+            ports={VNC_PORT: ("127.0.0.1", None)},
             volumes={
                 str(WORKSPACE): {
                     "bind": SANDBOX_WORKSPACE_PATH,
@@ -148,6 +160,22 @@ class Sandbox:
         stderr = (stderr_bytes or b"").decode("utf-8", errors="replace")
 
         return exit_code, stdout, stderr
+
+    def vnc_address(self) -> tuple[str, int] | None:
+        """Where to watch the full browser, or None when it is not open."""
+        container = self._container
+        if container is None:
+            return None
+        try:
+            processes = container.top()["Processes"] or []
+            # The headless build has another name, chrome-headless-shell.
+            if not any("/chrome --remote-debugging-port=" in " ".join(p) for p in processes):
+                return None
+            container.reload()
+            binding = container.ports[VNC_PORT][0]
+        except (DockerException, KeyError, IndexError, TypeError):
+            return None  # it is closing
+        return binding["HostIp"], int(binding["HostPort"])
 
     def stop(self) -> None:
         """Stop and remove the container, if one was started."""

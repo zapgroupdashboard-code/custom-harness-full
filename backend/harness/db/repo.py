@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from backend.harness.config import IMAGE_MODEL, MODEL, STEP_BUDGET
+from backend.harness.config import BROWSER_MODE, IMAGE_MODEL, MODEL, STEP_BUDGET
 from backend.harness.core.messages import serialize_message
 from backend.harness.db.engine import get_session
 from backend.harness.mcp_client import McpServer
@@ -366,7 +366,12 @@ def get_settings(user_id: int, db: Session | None = None) -> dict:
     try:
         row = session.get(UserSettings, user_id)
         if row is None:
-            return {"model": MODEL, "image_model": IMAGE_MODEL, "step_budget": STEP_BUDGET}
+            return {
+                "model": MODEL,
+                "image_model": IMAGE_MODEL,
+                "browser_mode": BROWSER_MODE,
+                "step_budget": STEP_BUDGET,
+            }
         return _settings(row)
     finally:
         _close(session, owned)
@@ -376,6 +381,7 @@ def _settings(row: UserSettings) -> dict:
     return {
         "model": row.model,
         "image_model": row.image_model or IMAGE_MODEL,
+        "browser_mode": row.browser_mode or BROWSER_MODE,
         "step_budget": row.step_budget,
     }
 
@@ -385,9 +391,10 @@ def put_settings(
     model: str,
     step_budget: int,
     image_model: str | None = None,
+    browser_mode: str | None = None,
     db: Session | None = None,
 ) -> dict:
-    """Save the settings. Without an image_model, the saved one stays."""
+    """Save the settings. Without an image_model or browser_mode, the saved one stays."""
     session, owned = _session(db)
     try:
         row = session.get(UserSettings, user_id)
@@ -399,6 +406,8 @@ def put_settings(
             row.step_budget = step_budget
         if image_model is not None:
             row.image_model = image_model
+        if browser_mode is not None:
+            row.browser_mode = browser_mode
         session.commit()
         return _settings(row)
     finally:

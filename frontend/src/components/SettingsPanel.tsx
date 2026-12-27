@@ -18,6 +18,7 @@ export function SettingsPanel({
   const [settings, setSettings] = useState<Settings>({
     model: "",
     image_model: "",
+    browser_mode: "headless",
     step_budget: 25,
     context_limit: 60_000,
   });

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -70,8 +70,16 @@ class SendMessageRequest(BaseModel):
 class SettingsOut(BaseModel):
     model: str
     image_model: str
+    browser_mode: str
     step_budget: int
     context_limit: int = 0
+
+
+class BrowserOut(BaseModel):
+    """Whether the chat's full browser is open, and the password of its screen."""
+
+    live: bool
+    password: str = ""
 
 
 class ModelOut(BaseModel):
@@ -113,6 +121,7 @@ class McpServerUpdate(BaseModel):
 class SettingsUpdate(BaseModel):
     model: str
     image_model: str | None = None
+    browser_mode: Literal["headless", "full"] | None = None
     step_budget: int = Field(ge=1, le=200)
 
 

@@ -60,9 +60,10 @@ def init_db() -> None:
 def _add_missing_columns(engine: Engine) -> None:
     """create_all makes missing tables, but does not change existing ones."""
     columns = {column["name"] for column in inspect(engine).get_columns("user_settings")}
-    if "image_model" not in columns:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE user_settings ADD COLUMN image_model VARCHAR"))
+    for name in ("image_model", "browser_mode"):
+        if name not in columns:
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE user_settings ADD COLUMN {name} VARCHAR"))
 
 
 def reset_engine() -> None:

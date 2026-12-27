@@ -287,9 +287,25 @@ export function putSettings(settings: Settings) {
     body: JSON.stringify({
       model: settings.model,
       image_model: settings.image_model,
+      browser_mode: settings.browser_mode,
       step_budget: settings.step_budget,
     }),
   });
+}
+
+// --- Browser ---
+
+/** Whether the chat's full browser is open, and the password of its screen. */
+export function getBrowserStatus(conversationId: string) {
+  return sendToApi<{ live: boolean; password: string }>(
+    `/api/conversations/${conversationId}/browser`,
+  );
+}
+
+/** WebSocket address of the browser's screen. */
+export function browserScreenUrl(conversationId: string): string {
+  const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+  return `${scheme}://${window.location.host}/api/conversations/${conversationId}/browser/screen`;
 }
 
 // --- Chat ---

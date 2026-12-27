@@ -469,6 +469,7 @@ def get_settings(user: User = Depends(get_current_user)) -> SettingsOut:
     return SettingsOut(
         model=settings.get("model") or MODEL,
         image_model=settings["image_model"],
+        browser_mode=settings["browser_mode"],
         step_budget=settings.get("step_budget") or STEP_BUDGET,
         context_limit=COMPACTION_THRESHOLD,
     )
@@ -487,6 +488,6 @@ def put_settings(
             status_code=400, detail="Unknown image model. Pick one from the list."
         )
     settings = repo.put_settings(
-        user.id, payload.model, payload.step_budget, payload.image_model
+        user.id, payload.model, payload.step_budget, payload.image_model, payload.browser_mode
     )
     return SettingsOut(**settings, context_limit=COMPACTION_THRESHOLD)

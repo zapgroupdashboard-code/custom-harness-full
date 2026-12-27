@@ -16,6 +16,7 @@ import {
   streamMessage,
 } from "./api";
 import { useAuth } from "./auth";
+import { BrowserPanel } from "./components/BrowserPanel";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { LoginPage } from "./components/LoginPage";
@@ -54,6 +55,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ending, setEnding] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [browserOpen, setBrowserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const conversationsQuery = useQuery({
@@ -363,6 +365,9 @@ export default function App() {
             )}
           </div>
           <div className="flex items-center gap-1">
+            <button onClick={() => setBrowserOpen(true)} className={headerButton}>
+              Browser
+            </button>
             <button
               onClick={() => {
                 setWorkspaceOpen(true);
@@ -409,6 +414,11 @@ export default function App() {
         </div>
       </main>
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <BrowserPanel
+        open={browserOpen}
+        conversationId={activeId}
+        onClose={() => setBrowserOpen(false)}
+      />
       <WorkspacePanel
         open={workspaceOpen}
         files={filesQuery.data ?? []}

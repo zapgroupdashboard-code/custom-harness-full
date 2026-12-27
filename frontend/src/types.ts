@@ -41,6 +41,8 @@ export type Settings = {
   model: string;
   /** The model the agent uses to make images. */
   image_model: string;
+  /** How the agent's browser starts. Only the full one can be watched. */
+  browser_mode: "headless" | "full";
   step_budget: number;
   context_limit: number;
 };

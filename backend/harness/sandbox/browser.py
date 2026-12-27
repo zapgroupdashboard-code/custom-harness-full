@@ -9,6 +9,10 @@ Chromium is started on first use and keeps running, so the page, cookies and
 typed text survive between calls. Each call connects to it, acts, prints the
 page as text and disconnects.
 
+"open" also takes a mode. "headless" has no window. "full" is normal Chromium
+on a virtual screen, which the user can watch and control: Xvnc is both that
+screen and the VNC server the backend connects to (see Sandbox.vnc_address).
+
 Things that can be clicked or typed into are numbered in that text, like
 [12 link "Prices"]. The number is stored on the element as an attribute, and
 is valid until the page is read again.
@@ -16,7 +20,10 @@ is valid until the page is read again.
 
 import glob
 import json
+import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -27,6 +34,9 @@ from playwright.sync_api import Error, TimeoutError, sync_playwright
 PORT = 9222
 CDP_URL = f"http://127.0.0.1:{PORT}"
 BROWSER_USER = "browser"
+DISPLAY = ":99"
+VNC_PORT = 5900
+SCREEN = (1280, 900)
 MAX_CHARS = 60_000
 
 # Turns the visible page into text, numbering interactive elements from `next`.
@@ -144,34 +154,126 @@ def is_running() -> bool:
         return False
 
 
-def start_browser() -> None:
-    """Start Chromium in the background, as a user without root rights."""
-    if is_running():
-        return
-    found = glob.glob("/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")
-    if not found:
-        raise BrowserError("Chromium is not installed in this sandbox image.")
+def running_mode() -> str:
+    with urllib.request.urlopen(f"{CDP_URL}/json/version", timeout=2) as response:
+        return "headless" if "Headless" in json.load(response)["Browser"] else "full"
+
+
+def browser_pids() -> list[int]:
+    """The main Chromium process, without its helpers (those have --type=)."""
+    pids = []
+    for path in glob.glob("/proc/[0-9]*/cmdline"):
+        try:
+            with open(path, "rb") as file:
+                command = file.read()
+        except OSError:
+            continue  # it just ended
+        if f"--remote-debugging-port={PORT}".encode() in command and b"--type=" not in command:
+            pids.append(int(path.split("/")[2]))
+    return pids
+
+
+def stop_browser(playwright) -> list[dict]:
+    """Close Chromium, wait until the next one can use the same profile, and return the cookies.
+
+    The profile does not keep session cookies, which many sites use for sign-ins.
+    """
+    cookies = []
+    try:
+        browser = playwright.chromium.connect_over_cdp(CDP_URL)
+        cookies = browser.contexts[0].cookies()
+        browser.new_browser_cdp_session().send("Browser.close")
+    except Error:
+        pass  # the connection drops while it closes
+    for _ in range(50):
+        if not browser_pids():
+            return cookies
+        time.sleep(0.1)
+    for pid in browser_pids():
+        os.kill(pid, signal.SIGKILL)
+    time.sleep(0.5)
+    return cookies
+
+
+def spawn(command: list[str], **env: str) -> None:
+    """Run a program in the background, as a user without root rights."""
     subprocess.Popen(
-        [
-            found[0],
-            f"--remote-debugging-port={PORT}",
-            "--remote-debugging-address=127.0.0.1",
-            "--user-data-dir=/home/browser/profile",
-            # Chromium's own sandbox needs kernel rights the container lacks.
-            "--no-sandbox",
-            "--window-size=1280,900",
-            "about:blank",
-        ],
+        command,
         user=BROWSER_USER,
         group=BROWSER_USER,
         extra_groups=[],
-        env={"HOME": "/home/browser", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+        env={"HOME": "/home/browser", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", **env},
         cwd="/home/browser",
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,  # outlive this script
     )
+
+
+def start_screen() -> None:
+    """Start the virtual screen. It stays on until the sandbox stops."""
+    socket = f"/tmp/.X11-unix/X{DISPLAY[1:]}"
+    if os.path.exists(socket):
+        return
+    password = os.environ.get("VNC_PASSWORD")
+    if not password:
+        raise BrowserError("The live view has no password, so the full browser cannot start.")
+    password_file = "/home/browser/.vncpasswd"
+    hashed = subprocess.run(
+        ["tigervncpasswd", "-f"], input=password.encode(), capture_output=True, check=True
+    ).stdout
+    with open(password_file, "wb") as file:
+        file.write(hashed)
+    os.chmod(password_file, 0o600)
+    shutil.chown(password_file, BROWSER_USER, BROWSER_USER)
+    spawn([
+        "Xtigervnc", DISPLAY,
+        "-geometry", f"{SCREEN[0]}x{SCREEN[1]}",
+        "-depth", "24",
+        "-rfbport", str(VNC_PORT),
+        "-SecurityTypes", "VncAuth",
+        "-PasswordFile", password_file,
+        "-AlwaysShared",
+    ])
+    for _ in range(50):
+        if os.path.exists(socket):
+            return
+        time.sleep(0.1)
+    raise BrowserError("The virtual screen did not start.")
+
+
+def start_browser(mode: str) -> None:
+    if is_running():
+        return
+    pattern = {
+        "headless": "/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell",
+        "full": "/ms-playwright/chromium-*/*/chrome",
+    }[mode]
+    found = glob.glob(pattern)
+    if not found:
+        raise BrowserError("Chromium is not installed in this sandbox image.")
+    command = [
+        found[0],
+        f"--remote-debugging-port={PORT}",
+        "--remote-debugging-address=127.0.0.1",
+        "--user-data-dir=/home/browser/profile",
+        # Chromium's own sandbox needs kernel rights the container lacks.
+        "--no-sandbox",
+        f"--window-size={SCREEN[0]},{SCREEN[1]}",
+    ]
+    if mode == "full":
+        start_screen()
+        command += [
+            "--window-position=0,0",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--password-store=basic",
+            "--test-type",  # hides the warning bar about --no-sandbox
+        ]
+        spawn([*command, "about:blank"], DISPLAY=DISPLAY)
+    else:
+        spawn([*command, "about:blank"])
     for _ in range(100):
         if is_running():
             return
@@ -231,11 +333,18 @@ def run(request: dict) -> str:
     action = request["action"]
     if action != "open" and not is_running():
         raise BrowserError("No page is open. Call browser_open first.")
-    start_browser()
 
     with sync_playwright() as playwright:
+        cookies = []
+        if action == "open":
+            mode = request.get("mode", "headless")
+            if is_running() and running_mode() != mode:
+                cookies = stop_browser(playwright)
+            start_browser(mode)
         browser = playwright.chromium.connect_over_cdp(CDP_URL)
         context = browser.contexts[0]
+        if cookies:
+            context.add_cookies(cookies)
         page = context.pages[0] if context.pages else context.new_page()
         note = ""
 

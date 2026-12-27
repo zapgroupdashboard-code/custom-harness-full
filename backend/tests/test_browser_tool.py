@@ -14,6 +14,7 @@ class FakeSandbox:
     def __init__(self, result: tuple[int, str, str]) -> None:
         self.result = result
         self.command = ""
+        self.browser_mode = "full"
 
     def execute(self, command: str) -> tuple[int, str, str]:
         self.command = command
@@ -40,3 +41,10 @@ def test_failures_are_explained(monkeypatch: pytest.MonkeyPatch) -> None:
     assert browser.browser_click(9) == "[browser error] There is no element 9"
     use(monkeypatch, 124, "", "")
     assert "too long" in browser.browser_open("example.com")
+
+
+def test_open_passes_the_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    sandbox = use(monkeypatch, 0, "page", "")
+    browser.browser_open("example.com")
+    request = json.loads(shlex.split(sandbox.command)[2])
+    assert request == {"action": "open", "url": "example.com", "mode": "full"}
