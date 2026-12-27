@@ -7,6 +7,7 @@ import os
 from dotenv import load_dotenv
 from openrouter import OpenRouter
 
+from backend.harness import tracing
 from backend.harness.config import (
     COMPACTION_THRESHOLD,
     MODEL,
@@ -74,6 +75,7 @@ def _run_ralph(session: AgentSession, conversation_id: str, goal: str, continuat
 
 def run() -> None:
     """Run the agent's conversation loop until the user quits."""
+    tracing.setup()
     init_db()
     try:
         Sandbox.cleanup_orphans()
@@ -146,12 +148,13 @@ def run() -> None:
                     continuation_prompt = user_input[len("/ralph "):].strip()
                     if not continuation_prompt:
                         continuation_prompt = RALPH_CONTINUATION_PROMPT
-                _run_ralph(
-                    session,
-                    conversation.id,
-                    goal=session.last_substantive_input or "",
-                    continuation_prompt=continuation_prompt,
-                )
+                with tracing.task("ralph", conversation.id):
+                    _run_ralph(
+                        session,
+                        conversation.id,
+                        goal=session.last_substantive_input or "",
+                        continuation_prompt=continuation_prompt,
+                    )
                 continue
 
             repo.set_title_if_default(conversation.id, user_input)
@@ -174,6 +177,7 @@ def run() -> None:
 
     finally:
         session.stop_sandbox()
+        tracing.flush()
 
 
 if __name__ == "__main__":

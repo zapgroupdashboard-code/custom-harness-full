@@ -26,6 +26,7 @@ from openrouter import OpenRouter
 # env for us. Idempotent: safe to call even if agent.py already loaded it.
 load_dotenv()
 
+from backend.harness import tracing
 from backend.harness.config import (
     MODEL,
     SUBAGENT_STEP_BUDGET,
@@ -114,7 +115,9 @@ def _run_subagent_react_loop(
     """
     step_count = 0
     while True:
-        response = client.chat.send(
+        response = tracing.chat(
+            client,
+            "subagent",
             model=MODEL,
             messages=messages,
             tools=tool_schemas,
@@ -138,7 +141,9 @@ def _run_subagent_react_loop(
                     budget=SUBAGENT_STEP_BUDGET
                 ),
             })
-            summary_response = client.chat.send(
+            summary_response = tracing.chat(
+                client,
+                "subagent_budget_summary",
                 model=MODEL,
                 messages=messages,
                 tools=tool_schemas,
@@ -169,7 +174,11 @@ def _run_subagent_react_loop(
                 continue
 
             arguments = json.loads(call.function.arguments)
-            result = registry.dispatch(call.function.name, arguments)
+            result = tracing.tool(
+                call.function.name,
+                arguments,
+                lambda: registry.dispatch(call.function.name, arguments),
+            )
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.id,

@@ -13,6 +13,7 @@ bootstrap (which loads plan.md and AGENTS.md), and injects a synthetic
 context does not.
 """
 
+from backend.harness import tracing
 from backend.harness.config import (
     RALPH_MAX_CONTINUATIONS,
     RALPH_EVAL_MODEL,
@@ -59,7 +60,9 @@ def _semantic_check(client, goal: str, messages: list) -> tuple[bool, str]:
         recent_summary=recent_summary,
     )
 
-    response = client.chat.send(
+    response = tracing.chat(
+        client,
+        "ralph_check",
         model=RALPH_EVAL_MODEL,
         messages=[{"role": "user", "content": prompt}],
     )

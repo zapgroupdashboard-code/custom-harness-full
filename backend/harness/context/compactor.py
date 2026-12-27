@@ -6,6 +6,7 @@ from pathlib import Path
 
 from openrouter import OpenRouter
 
+from backend.harness import tracing
 from backend.harness.config import (
     MODEL,
     COMPACTION_THRESHOLD,
@@ -266,7 +267,9 @@ class Compactor:
 
         # Step 4: call the model for the summary. No tools passed — this
         # is a text-only call, same pattern as consolidation in 6.2.
-        response = self._client.chat.send(
+        response = tracing.chat(
+            self._client,
+            "compact",
             model=MODEL,
             messages=summarization_messages,
         )

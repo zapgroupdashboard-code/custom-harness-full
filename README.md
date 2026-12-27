@@ -193,6 +193,27 @@ There is no corpus until files are added under `knowledge/`.
 
 `/ralph [instruction]` works in the CLI and the web chat. While `plan.md` has open work or the goal is not met, it restarts the agent with a fresh context, up to 10 times. It needs a plan and an earlier task in the chat. In the web chat it first checks whether the goal is already met, shows its progress above the message box, and **Stop** ends it. Older messages stay in the chat, but the agent no longer sees them. All chats share one `plan.md`.
 
+## Tracing (Arize)
+
+The agent can send traces to [Arize AX](https://app.arize.com). It is off until both keys are in `.env`:
+
+```
+ARIZE_SPACE_ID=...
+ARIZE_API_KEY=...
+```
+
+In Arize, **Settings > API keys** shows the Space ID and creates the API key. Restart the backend afterwards; it prints `[Tracing to Arize is on]`. Optional variables:
+
+| Variable | Use |
+| --- | --- |
+| `ARIZE_PROJECT_NAME` | Project in Arize. Default `custom-harness` |
+| `ARIZE_COLLECTOR_ENDPOINT` | For an EU account: `https://otlp.eu-west-1a.arize.com/v1` |
+| `OPENINFERENCE_HIDE_INPUTS`, `OPENINFERENCE_HIDE_OUTPUTS` | `true` leaves the text out and keeps timing, tokens and cost |
+
+Each message is one trace with its model calls (tokens, cost), tool calls and subagents. Traces of one chat share a session. Memory updates, `/compact` and `/ralph` are traced too. The image model and the `recall` embeddings show only as tool calls, without their cost.
+
+Unless hidden, traces contain everything the model sees for all users: messages, `AGENTS.md`, file contents and web pages the agent read, and MCP results. The code is in `backend/harness/tracing.py`.
+
 ## Auth and storage
 
 - Username and password login. Session cookie is httpOnly. Idle timeout is 8 hours; absolute timeout is 7 days.

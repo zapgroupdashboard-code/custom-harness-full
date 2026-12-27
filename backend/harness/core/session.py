@@ -50,6 +50,7 @@ from backend.harness.ralph import (
 from backend.harness.skills import SKILLS_CATALOG_HEADER, load_skills_catalog
 from backend.harness.sandbox import Sandbox
 from backend.harness.mcp_client import TOOL_PREFIX, UserMcpTools
+from backend.harness import tracing
 from backend.harness.tools import registry
 from backend.harness.tools.bash import set_sandbox
 from backend.harness.tools.image import set_image_model
@@ -142,7 +143,9 @@ def consolidate_memory(messages: list, client, model: str = MODEL) -> str:
         ]
         proposed = ""
         for _attempt in range(3):
-            response = client.chat.send(model=model, messages=consolidation_messages)
+            response = tracing.chat(
+                client, "update_memory", model=model, messages=consolidation_messages
+            )
             reply = response.choices[0].message.content
             if not reply:
                 continue  # Some models do this now and then; ask again.
@@ -309,7 +312,8 @@ class AgentSession:
     def compact(self) -> Event | None:
         """Run compaction if needed. Returns a compaction event, or None."""
         before = self.compactor.get_last_token_count()
-        new_messages = self.compactor.compact(self._messages)
+        with tracing.task("compact", self.conversation_id):
+            new_messages = self.compactor.compact(self._messages)
         if new_messages is None:
             return Event(
                 type="notice",
@@ -338,6 +342,9 @@ class AgentSession:
 
     def send(self, user_text: str) -> Iterator[Event]:
         """Run one user turn. Yields events as they happen."""
+        yield from tracing.turn("turn", user_text, self.conversation_id, self._send(user_text))
+
+    def _send(self, user_text: str) -> Iterator[Event]:
         turn_id = uuid.uuid4().hex
         snapshot = serialize_messages(self._messages)
         snapshot_reminder = self.turns_since_reminder
@@ -407,7 +414,9 @@ class AgentSession:
                 yield from stopped
                 return
 
-            response = self.client.chat.send(
+            response = tracing.chat(
+                self.client,
+                "chat",
                 model=self.model,
                 messages=serialize_messages(self._messages),
                 tools=self._tool_schemas(),
@@ -442,7 +451,9 @@ class AgentSession:
                     "role": "system",
                     "content": budget_hit_message(self.step_budget),
                 })
-                summary_response = self.client.chat.send(
+                summary_response = tracing.chat(
+                    self.client,
+                    "budget_summary",
                     model=self.model,
                     messages=serialize_messages(self._messages),
                     tools=self._tool_schemas(),
@@ -487,7 +498,11 @@ class AgentSession:
                     turn_id=turn_id,
                 )
                 started = time.perf_counter()
-                result = self._dispatch(call.function.name, arguments)
+                result = tracing.tool(
+                    call.function.name,
+                    arguments,
+                    lambda: self._dispatch(call.function.name, arguments),
+                )
                 duration_ms = int((time.perf_counter() - started) * 1000)
                 self._messages.append({
                     "role": "tool",
@@ -514,6 +529,9 @@ class AgentSession:
 
     def ralph(self, prompt: str) -> Iterator[Event]:
         """Restart the agent with a fresh context until the goal is met."""
+        yield from tracing.turn("ralph", prompt, self.conversation_id, self._ralph(prompt))
+
+    def _ralph(self, prompt: str) -> Iterator[Event]:
         turn_id = uuid.uuid4().hex
         steps = 0
         self.clear_cancel()
@@ -569,4 +587,5 @@ class AgentSession:
 
     def end(self) -> str:
         """Run memory consolidation. Does not stop the sandbox."""
-        return consolidate_memory(self._messages, self.client, self.model)
+        with tracing.task("end_session", self.conversation_id):
+            return consolidate_memory(self._messages, self.client, self.model)

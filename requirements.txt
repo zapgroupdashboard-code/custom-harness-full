@@ -10,4 +10,7 @@ uvicorn[standard]>=0.32.0
 sqlalchemy>=2.0.0
 httpx>=0.27.0
 mcp>=2.4,<3
+# Traces for Arize (backend/harness/tracing.py).
+arize-otel>=0.14.2,<0.15
+openinference-instrumentation>=0.1.86,<0.2
 pytest>=8.0.0

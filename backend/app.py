@@ -18,7 +18,7 @@ from backend.routes_chat import router as chat_router
 from backend.routes_mcp import router as mcp_router
 from backend.runtime import cleanup_orphans, stop_all_sandboxes, watch_sessions
 from backend.harness.config import ALLOWED_ORIGINS
-from backend.harness import mcp_client
+from backend.harness import mcp_client, tracing
 from backend.harness.db.engine import init_db
 from backend.harness.db import repo
 from backend.seed import ensure_default_admin
@@ -38,6 +38,7 @@ async def _hourly_cleanup() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     load_dotenv()
+    tracing.setup()
     init_db()
     ensure_default_admin()
     repo.delete_expired_sessions()
@@ -50,6 +51,7 @@ async def lifespan(_app: FastAPI):
             task.cancel()
         stop_all_sandboxes()
         mcp_client.disconnect_all()
+        tracing.flush()
 
 
 app = FastAPI(title="Harness", lifespan=lifespan)
