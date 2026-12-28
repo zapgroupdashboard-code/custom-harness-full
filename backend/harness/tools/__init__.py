@@ -26,3 +26,7 @@ from backend.harness.planing import update_plan
 from backend.harness.skills import add_skill, delete_skill, list_skills, update_skill  # noqa: F401
 
 from backend.harness.tools import improve  # noqa: F401 — imported for side effects
+
+from backend.harness.tools import test_tool  # noqa: F401 — imported for side effects
+
+from backend.harness import subagents  # noqa: F401 — imported for side effects

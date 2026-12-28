@@ -1,5 +1,9 @@
 # Plan: Web UI for the harness (Vite + React + FastAPI + SQLite)
 
+> This is the original plan, so its file names and layout are out of date. `AgentSession`
+> is now in `backend/harness/agent.py` (not `core/session.py`), and the CLI is in
+> `backend/harness/cli.py`. For how it works today, see [harness-flow.md](harness-flow.md).
+
 ## Goal
 
 Replace the terminal loop in `harness/agent.py` with a browser UI, while

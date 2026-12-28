@@ -2,6 +2,13 @@
 
 A coding agent with a web chat UI and a terminal CLI. The agent runs a ReAct loop, calls tools, and keeps conversation history in SQLite. Both interfaces drive the same `AgentSession`.
 
+| File | What it has |
+| --- | --- |
+| `backend/harness/agent.py` | The agent: `AgentSession` and its loop, `run_react_loop` |
+| `backend/harness/cli.py` | The terminal chat |
+| `backend/routes_chat.py`, `backend/turns.py`, `backend/runtime.py` | The web chat's backend: endpoints, running turns, live sessions |
+| `frontend/src/` | The web chat's UI |
+
 Default model: `openai/gpt-4o-mini` (OpenRouter). Default step budget: 25 tool rounds per user turn.
 
 Diagrams of how it works: [docs/harness-flow.md](docs/harness-flow.md).
@@ -219,3 +226,7 @@ Unless hidden, traces contain everything the model sees for all users: messages,
 - Username and password login. Session cookie is httpOnly. Idle timeout is 8 hours; absolute timeout is 7 days.
 - Conversations, messages, tool runs, users, and settings live in `data/harness.db`.
 - API keys stay in `.env` on the server. They are not sent to the browser.
+
+
+
+activate .\.venv\Scripts\Activate.ps1:

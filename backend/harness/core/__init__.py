@@ -1,6 +1,5 @@
-"""Reusable agent loop and event types."""
+"""Event types and message helpers used by the agent."""
 
 from backend.harness.core.events import Event
-from backend.harness.core.session import AgentSession
 
-__all__ = ["AgentSession", "Event"]
+__all__ = ["Event"]

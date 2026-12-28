@@ -49,7 +49,7 @@ from backend.harness.config import (
     WORKSPACE,
 )
 from backend.harness.context import estimate_tokens
-from backend.harness.core.session import build_initial_messages, split_at_restart
+from backend.harness.agent import build_initial_messages, split_at_restart
 from backend.harness.skills import discover_skills, normalize_skill_name, remove_skill, write_skill
 from backend.harness.tools.image import IMAGE_TYPES
 from backend.harness.db import repo

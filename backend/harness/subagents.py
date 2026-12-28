@@ -16,6 +16,7 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal, get_args
 
 from dotenv import load_dotenv
 from openrouter import OpenRouter
@@ -28,7 +29,6 @@ load_dotenv()
 
 from backend.harness import tracing
 from backend.harness.config import (
-    MODEL,
     SUBAGENT_STEP_BUDGET,
     SUBAGENT_DEFAULT_TOOLS,
     SUBAGENT_LOG_DIR,
@@ -41,6 +41,15 @@ from backend.harness.tools.registry import tool
 SUBAGENT_SYSTEM_PROMPT = (
     Path(__file__).parent / "prompts" / "subagent.txt"
 ).read_text()
+
+# Models the parent agent can pick from when it spawns a subagent. OpenRouter
+# IDs; each must support tool calling. Restart the backend after editing.
+SubagentModel = Literal[
+    'openai/gpt-4o-2024-11-20',
+    'deepseek/deepseek-v4.1-flash-1214',
+    'google/gemini-3.8-flash',
+]
+sub_agent_models: list[str] = list(get_args(SubagentModel))
 
 # The synthetic system message injected when a subagent hits its step budget.
 # Same shape as the parent's BUDGET_HIT_MESSAGE but scoped to worker context.
@@ -105,6 +114,7 @@ def _run_subagent_react_loop(
     messages: list,
     tool_schemas: list[dict],
     tool_names: set[str],
+    model: str,
 ) -> str:
     """Run the ReAct loop for a subagent. Returns the final summary text.
 
@@ -118,7 +128,7 @@ def _run_subagent_react_loop(
         response = tracing.chat(
             client,
             "subagent",
-            model=MODEL,
+            model=model,
             messages=messages,
             tools=tool_schemas,
         )
@@ -144,7 +154,7 @@ def _run_subagent_react_loop(
             summary_response = tracing.chat(
                 client,
                 "subagent_budget_summary",
-                model=MODEL,
+                model=model,
                 messages=messages,
                 tools=tool_schemas,
                 tool_choice="none",
@@ -194,7 +204,11 @@ _client = OpenRouter(api_key=os.environ.get("OPENROUTER_API_KEY", ""))
 
 
 @tool
-def spawn_subagent(task: str, tools: list[str] | None = None) -> str:
+def spawn_subagent(
+    task: str,
+    model: SubagentModel,
+    tools: list[str] | None = None,
+) -> str:
     """Delegate a scoped subtask to a subagent with isolated context.
 
     The subagent runs in the same sandbox and workspace as the parent
@@ -211,6 +225,8 @@ def spawn_subagent(task: str, tools: list[str] | None = None) -> str:
         task: A scoped description of what the subagent should do.
             This becomes the subagent's initial user message and its
             entire knowledge of the goal — be specific and complete.
+        model: The model that runs the subagent. Pick the one from the
+            allowed values that best fits this task's difficulty and cost.
         tools: Optional list of tool names to expose to the subagent.
             Defaults to the standard working subset (filesystem, git,
             bash, web_search, recall). Override when a task needs a
@@ -220,6 +236,13 @@ def spawn_subagent(task: str, tools: list[str] | None = None) -> str:
     Returns:
         The subagent's final summary as a plain string.
     """
+    # The schema lists the allowed models, but dispatch does not enforce it.
+    if model not in sub_agent_models:
+        return (
+            f"[error] Model '{model}' is not available to subagents. "
+            f"Choose one of: {sub_agent_models}"
+        )
+
     # Resolve the tool list — either the caller's override or the default.
     tool_names = tools if tools is not None else SUBAGENT_DEFAULT_TOOLS
     tool_schemas = _get_subagent_tool_schemas(tool_names)
@@ -234,12 +257,12 @@ def spawn_subagent(task: str, tools: list[str] | None = None) -> str:
         {"role": "user", "content": task},
     ]
 
-    print(f"[Subagent spawning: {_slugify(task, max_len=60)}]")
+    print(f"[Subagent spawning: {_slugify(task, max_len=60)} on {model}]")
 
     try:
         # Run the subagent's ReAct loop to completion.
         summary = _run_subagent_react_loop(
-            _client, messages, tool_schemas, set(tool_names)
+            _client, messages, tool_schemas, set(tool_names), model
         )
 
         # Persist the execution log for post-hoc inspection.

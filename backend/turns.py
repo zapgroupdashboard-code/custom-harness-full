@@ -83,7 +83,7 @@ def _run_turn(live, conversation_id: str, content: str, emit) -> None:
         repo.set_title_if_default(conversation_id, content)
         events = live.send(content)
     else:
-        events = live.ralph(ralph_prompt)
+        events = live.tracing_ralph(ralph_prompt)
     pending_calls: dict[str, dict] = {}
     saw_error = False
     for event in events:

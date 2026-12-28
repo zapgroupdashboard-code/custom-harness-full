@@ -14,7 +14,7 @@ from backend.harness.config import (
     SESSION_CHECK_INTERVAL_SEC,
     UI_CLOSED_TIMEOUT_SEC,
 )
-from backend.harness.core.session import AgentSession
+from backend.harness.agent import AgentSession
 from backend.harness import mcp_client
 from backend.harness.db import repo
 from backend.harness.sandbox import Sandbox

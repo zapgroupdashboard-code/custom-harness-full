@@ -10,6 +10,7 @@ Each diagram covers one part of the flow. The numbers are the defaults in [`conf
 6. [Commands](#6-commands)
 7. [Memory and skills](#7-memory-and-skills)
 8. [When the container starts and stops](#8-when-the-container-starts-and-stops)
+9. [The conversation loop, function by function](#9-the-conversation-loop-function-by-function)
 
 ## 1. The parts
 
@@ -46,7 +47,8 @@ flowchart LR
 ```
 
 - Each user sees only their own chats and MCP servers. The workspace, `AGENTS.md`, `plan.md` and skills are shared by everyone.
-- The CLI uses the same `AgentSession`, without the web backend. It does not load MCP servers.
+- `AgentSession` is the agent itself, in [`agent.py`](../backend/harness/agent.py). The web backend and the CLI both use it.
+- The CLI is in [`cli.py`](../backend/harness/cli.py). It works without the web backend and does not load MCP servers.
 
 ## 2. One message, from start to finish
 
@@ -83,7 +85,7 @@ sequenceDiagram
 - The turn runs in the background, so it finishes and is saved even if you close the page.
 - If a turn fails, the messages go back to how they were before it. Files that tools already changed stay changed.
 
-Code: [`turns.py`](../backend/turns.py), [`runtime.py`](../backend/runtime.py), `send` in [`session.py`](../backend/harness/core/session.py)
+Code: [`turns.py`](../backend/turns.py), [`runtime.py`](../backend/runtime.py), `send` in [`agent.py`](../backend/harness/agent.py)
 
 ## 3. The agent loop
 
@@ -106,7 +108,7 @@ flowchart TD
 - **Stop** is also checked after each model reply and before each tool. A tool that is already running finishes first.
 - A failed tool does not end the turn. The model gets the error as the result and can try something else.
 
-Code: `run_react_loop` in [`session.py`](../backend/harness/core/session.py)
+Code: `run_react_loop` in [`agent.py`](../backend/harness/agent.py)
 
 ## 4. Where each tool runs
 
@@ -164,7 +166,7 @@ All of this is sent again at every step, so a shorter context saves tokens.
 
 **Compaction** keeps the last 3 user turns as they are and replaces everything older with a summary. It runs by itself at the start of a turn, when the last request used 60,000 tokens or more, or when you type `/compact`. A chat with 3 user turns or fewer is not compacted.
 
-Code: `build_initial_messages` in [`session.py`](../backend/harness/core/session.py), [`compactor.py`](../backend/harness/context/compactor.py)
+Code: `build_initial_messages` in [`agent.py`](../backend/harness/agent.py), [`compactor.py`](../backend/harness/context/compactor.py)
 
 ## 6. Commands
 
@@ -255,3 +257,69 @@ stateDiagram-v2
 - Starting the backend or the CLI removes every harness container, including ones the other is using.
 
 Code: [`docker_sandbox.py`](../backend/harness/sandbox/docker_sandbox.py), `close_unused_sessions` in [`runtime.py`](../backend/runtime.py)
+
+## 9. The conversation loop, function by function
+
+This is the same flow as sections 2 and 3, with the function that does each part. It shows a normal message in the web chat.
+
+```mermaid
+flowchart TD
+    subgraph browser["Browser"]
+        send["handleSend"] --> isnew{"New chat?"}
+        isnew -->|Yes| create["createConversation"]
+        create --> stream["streamMessage"]
+        isnew -->|No| stream
+    end
+
+    subgraph backend["Backend"]
+        route["send_message"] --> start["start_turn"]
+        start --> live["get_live_session"]
+        live --> turn["_run_turn"]
+    end
+
+    subgraph agent["AgentSession"]
+        prep["send, then _send"] --> loop["run_react_loop"]
+        loop --> stop{"_stop_if_cancelled"}
+        stop -->|"Not stopped"| model["tracing.chat"]
+        model --> calls{"Tool calls?"}
+        calls -->|"Yes, within the step budget"| dispatch["_dispatch"]
+        dispatch -->|"Result added to the messages"| stop
+    end
+
+    stream -->|"POST /messages"| route
+    turn --> prep
+    calls -->|No| save["repo.replace_messages"]
+```
+
+| # | What happens | Function | File |
+|---|---|---|---|
+| 1 | Handles the text you send. Creates the chat first if there is none | `handleSend` | [`App.tsx`](../frontend/src/App.tsx) |
+| 2 | Saves a new, empty chat | `create_conversation` | [`routes_chat.py`](../backend/routes_chat.py) |
+| 3 | Posts the message and reads the live events | `streamMessage` | [`api.ts`](../frontend/src/api.ts) |
+| 4 | Checks the chat is yours and no turn is running, then streams the events back | `send_message` | [`routes_chat.py`](../backend/routes_chat.py) |
+| 5 | Locks the chat and starts the turn in the background | `start_turn` | [`turns.py`](../backend/turns.py) |
+| 6 | Finds the chat's `AgentSession`, or builds one from the saved messages. Applies your settings | `get_live_session` | [`runtime.py`](../backend/runtime.py) |
+| 7 | Picks `/compact`, `/ralph` or a normal message. Passes on each event and saves the tool runs | `_run_turn` | [`turns.py`](../backend/turns.py) |
+| 8 | Prepares the turn: skills, sandbox, MCP, compaction, your message, reminders | `send`, `_send` | [`agent.py`](../backend/harness/agent.py) |
+| 9 | Repeats steps 10 and 11 until the model answers in text or the step budget is used up | `run_react_loop` | [`agent.py`](../backend/harness/agent.py) |
+| 10 | Sends the messages and tool list to the model | `chat` | [`tracing.py`](../backend/harness/tracing.py) |
+| 11 | Runs one tool call: MCP tools through `UserMcpTools.call`, all others through `registry.dispatch` | `_dispatch` | [`agent.py`](../backend/harness/agent.py) |
+| 12 | Saves the messages when the turn finishes without an error | `replace_messages` | [`repo.py`](../backend/harness/db/repo.py) |
+
+### Events
+
+The loop reports its progress as `Event` objects ([`events.py`](../backend/harness/core/events.py)). `_run_turn` puts them in a queue, `send_message` streams them, and `handleSend` updates the page.
+
+A normal turn sends `turn_started`, then `context_usage` after each model reply, `tool_call` and `tool_result` for each tool, `assistant_message`, and `turn_finished`.
+
+### When a turn does not finish normally
+
+| Case | Function |
+|---|---|
+| You press **Stop** | `cancel_conversation` → `request_cancel` sets a flag, and `_stop_if_cancelled` ends the turn at its next check |
+| The step budget is used up | `run_react_loop` asks for a summary with `budget_hit_message`, with tools turned off |
+| The turn fails | `_send` restores the earlier messages and sends an `error` event, so `_run_turn` does not save |
+
+### In the CLI
+
+`run` in [`cli.py`](../backend/harness/cli.py) replaces steps 1 to 7. It waits for your input, calls `session.send`, prints each event with `_print_event` and saves with `_persist_turn`. Steps 8 to 11 are the same code.

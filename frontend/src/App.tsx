@@ -162,6 +162,7 @@ export default function App() {
     setLiveContext(null);
   }
 
+  //Handle Send Messages Front
   async function handleSend(content: string) {
     if (content === "/end") {
       setError(null);
