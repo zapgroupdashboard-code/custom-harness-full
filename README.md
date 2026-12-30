@@ -245,4 +245,4 @@ activate .\.venv\Scripts\Activate.ps1:
    .\.venv\Scripts\python.exe -m uvicorn backend.app:app  
 
 ## run tests
-run tests python -m backend.test.basic
+.\.venv\Scripts\python.exe -m backend.tests.basic
