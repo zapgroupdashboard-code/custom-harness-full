@@ -28,7 +28,7 @@ async function parseError(response: Response): Promise<string> {
  * downloads; use `sendToApi` for JSON endpoints.
  *
  * Sends the session cookie, and defaults to a JSON content type when there is a body.
- * A 401 fires "harness:unauthorized" so the app can react to an expired session.
+ * A 401 fires "harness:unauthor/api/presenceized" so the app can react to an expired session.
  */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);

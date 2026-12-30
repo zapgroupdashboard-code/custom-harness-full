@@ -35,6 +35,13 @@ def _is_plan_file(path: str) -> bool:
     except ValueError:
         return False
 
+def internal_script(path: str) -> bool:
+    """True if `path` resolves to workspace/plan.md (catches ./plan.md, PLAN.md, a/../plan.md)."""
+    try:
+        return _resolve_path(path) == (WORKSPACE / PLAN_FILENAME).resolve()
+    except ValueError:
+        return False
+
 @tool
 def read(path: str) -> str:
     """Read the contents of a file from the workspace, by path."""
@@ -47,6 +54,7 @@ def read(path: str) -> str:
 def write(path: str, content: str) -> str:
     """Write content to a file in the workspace.
 
+
     Overwrites the file if it exists; creates it (and any parent
     directories) if it doesn't. Path is relative to the workspace root.
 
@@ -57,7 +65,10 @@ def write(path: str, content: str) -> str:
     the `update_plan` tool. Use `update_plan(task, status)` instead.
 
     Cannot be used to write skills/<name>/SKILL.md — those files are
-    skill-managed via `add_skill` and `update_skill`.
+    skill-managed via `add_skill` and `update_skill`
+
+    IF file related to skill then move to the skill folder
+    .
     """
     # Step 1a: refuse AGENTS.md — memory writes must go through remember().
     if path == "AGENTS.md" or path.endswith("/AGENTS.md"):
@@ -119,6 +130,44 @@ def mkdir(path: str) -> str:
     target.mkdir(parents=True, exist_ok=True)
 
     return f"created directory {path}"
+
+@tool
+def moveTodir(path: str, directory: str) -> str:
+    """Move a file into another directory in the workspace, keeping its name.
+
+    Creates the directory if it doesn't exist. Will not move directories
+    or overwrite an existing file. Both paths are relative to the
+    workspace root.
+
+    Cannot move plan.md, AGENTS.md or skills/<name>/SKILL.md — those
+    files are managed by their own tools.
+    """
+    # Step 1: resolve both paths safely.
+    source = _resolve_path(path)
+    target_dir = _resolve_path(directory)
+    target = target_dir / source.name
+
+    # Step 2: refuse managed files, both as the source and as the destination.
+    from backend.harness.skills import is_skill_file
+
+    for candidate in (source, target):
+        relative = candidate.relative_to(WORKSPACE).as_posix()
+        if _is_plan_file(relative):
+            return f"[moveTodir] {PLAN_FILENAME} is plan-managed and cannot be moved."
+        if candidate.name.lower() == "agents.md":
+            return "[moveTodir] AGENTS.md is memory-managed and cannot be moved."
+        if is_skill_file(relative):
+            return "[moveTodir] SKILL.md is skill-managed and cannot be moved."
+
+    # Step 3: check that the move is possible.
+    if not source.is_file():
+        return f"error: not a file: {path}"
+    if target_dir.exists() and not target_dir.is_dir():
+        return f"error: not a directory: {directory}"
+    if target.exists():
+        return f"error: {source.name} already exists in {directory}"
+
+
 
 @tool
 def delete(path: str) -> str:

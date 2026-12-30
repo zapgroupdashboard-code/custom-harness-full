@@ -3,7 +3,6 @@
 
 import re
 from contextvars import ContextVar
-
 from backend.harness.tools.registry import tool
 from backend.harness.config import ALLOW_LIST, DENY_LIST
 from backend.harness.sandbox import Sandbox, SandboxUnavailable

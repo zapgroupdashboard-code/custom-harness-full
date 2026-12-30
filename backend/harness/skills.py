@@ -215,6 +215,9 @@ def add_skill(name: str, description: str, instructions: str) -> str:
     name becomes the folder name: lowercase letters, numbers, hyphens.
     description says what the skill does and when to use it.
     instructions are the markdown body the agent should follow.
+    *if there is file that related to the skill then like python script
+    add discription to the SKILL ADD "tools" the name of the file
+    and "description" what the tool do
     """
     return write_skill(name, description, instructions, overwrite=False)
 
@@ -225,6 +228,9 @@ def update_skill(name: str, description: str, instructions: str) -> str:
 
     Use this when a saved workflow needs new steps or a clearer
     description. name must match an existing skill folder.
+    *if there is file that related to the skill then like python script
+    add discription to the SKILL ADD "tools" the name of the file
+    and "description" what the tool do
     """
     return write_skill(name, description, instructions, overwrite=True)
 

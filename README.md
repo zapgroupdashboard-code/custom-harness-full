@@ -11,7 +11,7 @@ A coding agent with a web chat UI and a terminal CLI. The agent runs a ReAct loo
 
 Default model: `openai/gpt-4o-mini` (OpenRouter). Default step budget: 25 tool rounds per user turn.
 
-Diagrams of how it works: [docs/harness-flow.md](docs/harness-flow.md).
+Diagrams of how it works: [docs/harness-flow.md](docs/harness-flow.md). Sessions, presence and timeouts: [docs/sessions-and-timeouts.md](docs/sessions-and-timeouts.md).
 
 ## Run
 
@@ -149,6 +149,16 @@ The chat stays. The next command starts a new sandbox, without the old one's ope
 
 If you close the page while the agent is working, it finishes and saves the reply first. The times are in `backend/harness/config.py`.
 
+### How the backend knows a page is open
+
+While you are signed in, the web page sends `POST /api/presence` when it loads, every 20 seconds, and whenever its tab is hidden or shown. These repeated lines in the backend log are normal.
+
+The request has no body; the session cookie identifies the user. The backend keeps the time of each user's last check-in in memory. Every 15 seconds it looks for users who have not checked in for `UI_CLOSED_TIMEOUT_SEC` (120) and closes their sandboxes and MCP connections, unless the agent is working.
+
+An open page does not keep you signed in: the idle timeout in [Auth and storage](#auth-and-storage) still applies.
+
+The page side is in `frontend/src/App.tsx` (`PRESENCE_INTERVAL_MS`), the backend side in `backend/runtime.py`, and the timeouts in `backend/harness/config.py`.
+
 ## Browser
 
 The `browser_*` tools use Chromium inside the sandbox. Pick how it starts with the **Browser** button above the chat:
@@ -230,3 +240,9 @@ Unless hidden, traces contain everything the model sees for all users: messages,
 
 
 activate .\.venv\Scripts\Activate.ps1:
+
+## activate backend
+   .\.venv\Scripts\python.exe -m uvicorn backend.app:app  
+
+## run tests
+run tests python -m backend.test.basic

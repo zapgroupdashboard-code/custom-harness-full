@@ -68,6 +68,8 @@ ALLOW_LIST: set[str] = {
     "curl",
     # System info
     "which", "echo", "pwd",
+    #general
+    "sleep",
     # Git — though the agent should prefer the git_* tools first
     "git",
 }

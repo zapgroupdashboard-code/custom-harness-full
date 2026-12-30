@@ -45,9 +45,11 @@ SUBAGENT_SYSTEM_PROMPT = (
 # Models the parent agent can pick from when it spawns a subagent. OpenRouter
 # IDs; each must support tool calling. Restart the backend after editing.
 SubagentModel = Literal[
-    'openai/gpt-4o-2024-11-20',
-    'deepseek/deepseek-v4.1-flash-1214',
-    'google/gemini-3.8-flash',
+    'mistralai/mistral-nemo',
+    'deepseek/deepseek-v4.1-flash',
+    'thinkingmachines/inkling-2-mini',
+    'meta-llama/llama-3.1-8b-instruct'
+
 ]
 sub_agent_models: list[str] = list(get_args(SubagentModel))
 
